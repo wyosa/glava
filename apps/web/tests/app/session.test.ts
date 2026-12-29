@@ -21,7 +21,7 @@ const forget = async () => mount(useQueryCache).value.invalidateQueries({ key: [
 test('without an answer the last known session holds', async () => {
    mount(useQueryCache)
    network.status = 502
-   expect(loadSession()).rejects.toThrow()
+   expect(await loadSession().catch(() => 'nobody knows')).toBe('nobody knows' as never)
    network.status = 0
    expect((await loadSession())?.user.id).toBe(first.id)
    network.status = 502
