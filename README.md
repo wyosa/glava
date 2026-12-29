@@ -7,7 +7,7 @@
 /____/
 ```
 
-A home library for you and your friends — read, listen to and track books.
+A self-hosted home library for you and your friends — read, listen to and track books.
 
 ### Features
 
