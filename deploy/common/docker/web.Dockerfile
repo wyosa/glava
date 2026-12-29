@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Build context: repository root. One image runs both the site and the background jobs.
-FROM rust:1.98.1-slim-trixie AS asr
+FROM rust:1.100.1-slim-trixie AS asr
 
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /asr
@@ -10,7 +10,7 @@ COPY apps/asr/ ./
 # On Intel and AMD the recognizer has no hand-written fast path, so the compiler gets AVX2: servers have had it since 2015.
 RUN if [ "$(uname -m)" = x86_64 ]; then export RUSTFLAGS="-C target-cpu=x86-64-v3"; fi; cargo build --release --locked
 
-FROM oven/bun:1.4.2-slim AS build
+FROM oven/bun:1.5.0-slim AS build
 
 WORKDIR /app
 COPY apps/web/package.json apps/web/bun.lock apps/web/bunfig.toml ./
@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lock
 COPY apps/web/ ./
 RUN bun run build
 
-FROM oven/bun:1.4.2-slim
+FROM oven/bun:1.5.0-slim
 
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

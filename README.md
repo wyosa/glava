@@ -11,7 +11,7 @@ A home library for you and your friends: read, listen to and track books.
 
 ### What you need
 
-- [Bun](https://bun.sh) 1.4.2, [Task](https://taskfile.dev/docs/installation), `ffmpeg`
+- [Bun](https://bun.sh) 1.5.0, [Task](https://taskfile.dev/docs/installation), `ffmpeg`
 - Docker, for `task ci` and the server
 - [Rust](https://rustup.rs), for finding chapters in audio
 
