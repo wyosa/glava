@@ -64,6 +64,34 @@ export function updateJob(id: string, changes: Partial<Job>): void {
    db.update(jobs).set(changes).where(eq(jobs.id, id)).run()
 }
 
+const isRunning = (id: string) => and(eq(jobs.id, id), eq(jobs.status, 'running'))
+
+// The worker tells how far it is only while the job is its own: somebody may stop it at any moment, and the last word of the
+// worker must not start it again.
+export function reportJob(id: string, changes: Partial<Job>): void {
+   db.update(jobs).set(changes).where(isRunning(id)).run()
+}
+
+export const isJobRunning = (id: string): boolean =>
+   db.select({ id: jobs.id }).from(jobs).where(isRunning(id)).get() !== undefined
+
+export function stopJobs(bookId: string): void {
+   db.update(jobs)
+      .set({ status: 'stopped', error: null })
+      .where(and(eq(jobs.bookId, bookId), inArray(jobs.status, ['queued', 'running'])))
+      .run()
+}
+
+// The jobs that wait or run, whatever book they are about.
+export function listActiveJobs() {
+   return db
+      .select({ bookId: jobs.bookId, status: jobs.status, step: jobs.step, progress: jobs.progress })
+      .from(jobs)
+      .where(inArray(jobs.status, ['queued', 'running']))
+      .orderBy(asc(jobs.createdAt))
+      .all()
+}
+
 export function takeJob(): Job | undefined {
    const next = db.select({ id: jobs.id }).from(jobs).where(eq(jobs.status, 'queued')).orderBy(asc(jobs.createdAt)).limit(1)
    return db.update(jobs).set({ status: 'running' }).where(inArray(jobs.id, next)).returning().get()
@@ -118,8 +146,8 @@ const epub = alias(files, 'epub')
 const isLinked = sql`exists (
    select 1 from ${phrasePlaces} where ${phrasePlaces.textId} = ${epub.id} and ${phrasePlaces.fileId} = ${files.id})`
 
-// findUnlinked finds a text of a book with a transcript whose phrases have not been looked for in it. While a job is at the
-// book, the transcript is not complete.
+// findUnlinked finds a text of a book with a transcript whose phrases have not been looked for in it. Until a job has heard
+// the whole recording, the transcript is not complete.
 export function findUnlinked(): { bookId: string; textId: string } | undefined {
    return db
       .select({ bookId: files.bookId, textId: epub.id })
@@ -128,7 +156,8 @@ export function findUnlinked(): { bookId: string; textId: string } | undefined {
       .where(
          sql`${files.type} = 'audio' and not ${isLinked}
             and exists (select 1 from ${phrases} where ${phrases.fileId} = ${files.id})
-            and not exists (select 1 from ${jobs} where ${jobs.bookId} = ${files.bookId} and ${jobs.status} <> 'done')`,
+            and not exists (select 1 from ${jobs} where ${jobs.bookId} = ${files.bookId} and ${jobs.status} <> 'done'
+               and ${jobs.step} = 'transcribe')`,
       )
       .limit(1)
       .get()

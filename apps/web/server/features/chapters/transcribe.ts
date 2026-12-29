@@ -6,7 +6,7 @@ import { refusal } from '../../core/errors'
 import { bookKey, storage } from '../../core/storage'
 import { listFiles } from '../files/service'
 import { soundInput } from '../files/sound'
-import { findBookLanguage, insertPhrase, lastPhrase, updateJob } from './store'
+import { findBookLanguage, insertPhrase, lastPhrase, reportJob } from './store'
 
 const RECOGNIZED = ['ru', 'en', 'uk']
 
@@ -17,13 +17,19 @@ interface Heard {
 }
 
 // recognize hears a file from a moment on and tells every phrase at once. It answers whether it has heard all of it.
-async function recognize(path: string, from: number, language: string, tell: (phrase: Heard) => void): Promise<boolean> {
+async function recognize(
+   path: string,
+   { from, language, signal }: { from: number; language: string; signal: AbortSignal },
+   tell: (phrase: Heard) => void,
+): Promise<boolean> {
+   signal.throwIfAborted()
    const sound = ['-ss', String(from / 1000), ...soundInput(path), '-ac', '1', '-ar', '16000', '-f', 'f32le', '-']
-   const ffmpeg = Bun.spawn(['ffmpeg', '-v', 'error', ...sound], { stdout: 'pipe', stderr: 'inherit' })
+   const ffmpeg = Bun.spawn(['ffmpeg', '-v', 'error', ...sound], { stdout: 'pipe', stderr: 'inherit', signal })
    const asr = Bun.spawn([env.asrCommand, env.asrModels, RECOGNIZED.includes(language) ? language : 'ru'], {
       stdin: ffmpeg.stdout,
       stdout: 'pipe',
       stderr: 'inherit',
+      signal,
    })
    try {
       for await (const line of createInterface({ input: Readable.from(asr.stdout) })) {
@@ -38,7 +44,7 @@ async function recognize(path: string, from: number, language: string, tell: (ph
 }
 
 // transcribe listens to every file of the book. Each phrase is kept at once, so after a stop it goes on from the last.
-export async function transcribe(job: Job): Promise<void> {
+export async function transcribe(job: Job, signal: AbortSignal): Promise<void> {
    const audio = listFiles(job.bookId, 'audio')
    const total = audio.reduce((sum, { durationMs }) => sum + durationMs, 0)
    const language = findBookLanguage(job.bookId) ?? 'ru'
@@ -51,9 +57,10 @@ export async function transcribe(job: Job): Promise<void> {
       const keep = ({ start, end, text }: Heard) => {
          n += 1
          insertPhrase({ fileId: file.id, n, startMs: from + start, endMs: from + end, text })
-         updateJob(job.id, { progress: (heard + from + end) / total })
+         reportJob(job.id, { progress: (heard + from + end) / total })
       }
-      if (!(await storage.withFile(bookKey(file.path), async (path) => recognize(path, from, language, keep)))) {
+      const hear = async (path: string) => recognize(path, { from, language, signal }, keep)
+      if (!(await storage.withFile(bookKey(file.path), hear))) {
          throw refusal(422, 'speechUnrecognized', { file: file.name })
       }
       heard += file.durationMs

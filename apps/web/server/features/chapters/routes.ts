@@ -6,7 +6,7 @@ import { AUTHOR_ROLES } from '../../../shared/books'
 import { LOCALES } from '../../../shared/locales'
 import { allow } from '../../core/access'
 import { suggestCard } from '../assistant/service'
-import { readEditor, saveChapters, startJob } from './service'
+import { listActiveJobs, readEditor, saveChapters, startJob, stopJobs } from './service'
 
 const chapter = z.object({
    fileId: z.string(),
@@ -39,7 +39,12 @@ export const editor = new Hono<SignedIn>()
          return c.json({})
       },
    )
+   .get('/jobs', (c) => c.json(listActiveJobs()))
    .post('/books/:id/job', (c) => {
       startJob(c.req.param('id'))
+      return c.json({})
+   })
+   .delete('/books/:id/job', (c) => {
+      stopJobs(c.req.param('id'))
       return c.json({})
    })

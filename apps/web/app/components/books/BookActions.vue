@@ -29,7 +29,7 @@ import { nextInSeries } from '~/lib/series'
 
 const { book } = defineProps<{ book: Book }>()
 const player = usePlayer()
-const { role } = useSession()
+const { isStaff } = useSession()
 const { setStatus, setRating, pickedRating, pickedStatus } = useBookMarks()
 const { error: statusError, run: mark } = useAction(setStatus)
 const { error: ratingError, run: rate } = useAction(setRating)
@@ -111,7 +111,7 @@ const percent = computed(() => percentRead(book.progress?.percent ?? 0))
          <AppButton v-else-if="ready" as-child variant="soft" class="flex-1 md:flex-auto">
             <a :href="downloadUrl(ready.id)" download><IconDownload />{{ t('book.download') }}</a>
          </AppButton>
-         <AppButton v-if="role === 'admin' || role === 'editor'" as-child variant="soft" class="flex-1 md:flex-auto">
+         <AppButton v-if="isStaff" as-child variant="soft" class="flex-1 md:flex-auto">
             <NuxtLink :to="{ name: 'admin-books-id', params: { id: book.id } }"><IconPencil />{{ t('book.edit') }}</NuxtLink>
          </AppButton>
       </div>

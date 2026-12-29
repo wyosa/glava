@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { CardLike } from '~/lib/types'
 import BookCard from '~/components/books/BookCard.vue'
+import { useJobs } from '~/composables/useJobs'
 
 const { books } = defineProps<{ books: CardLike[]; personal?: boolean; editing?: boolean; numbered?: boolean }>()
 
+const { jobOf } = useJobs()
 const grid = useTemplateRef('grid')
 // The cards that are about to go, with their places on the screen; off the screen a card has none.
 let going = new Map<HTMLElement, Record<string, string> | undefined>()
@@ -56,6 +58,7 @@ function lift(): void {
          :personal="personal"
          :editing="editing"
          :numbered="numbered"
+         :job="jobOf(book.id)"
       />
    </TransitionGroup>
 </template>

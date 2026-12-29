@@ -2,9 +2,9 @@
 import type { Person, PictureChange } from '~/lib/types'
 import { HANDLE_MAX, handleProblem, toHandle } from '#shared/handles'
 import PictureInput from '~/components/profile/PictureInput.vue'
-import AppButton from '~/components/ui/AppButton.vue'
 import AppField from '~/components/ui/AppField.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
+import AppSaveButton from '~/components/ui/AppSaveButton.vue'
 import { useAction } from '~/composables/useAction'
 import { useProfile } from '~/composables/useProfile'
 import { reasonText } from '~/lib/errors'
@@ -81,8 +81,6 @@ watch([name, image, banner, handle], () => {
          </div>
       </div>
       <AppRefusal :text="error" />
-      <AppButton :busy="busy" :disabled="problem !== undefined" class="w-full sm:w-auto">{{
-         isSaved ? t('common.saved') : t('common.save')
-      }}</AppButton>
+      <AppSaveButton :busy="busy" :saved="isSaved" :disabled="problem !== undefined" class="w-full sm:w-auto" />
    </form>
 </template>

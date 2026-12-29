@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { CardLike } from '~/lib/types'
+import type { ActiveJob, CardLike } from '~/lib/types'
 import { IconAlignLeft2, IconCheck, IconHeadphones, IconHeart, IconHeartFilled, IconStarFilled } from '@tabler/icons-vue'
 import { NuxtLink } from '#components'
 import BookCover from '~/components/books/BookCover.vue'
+import BookJob from '~/components/books/BookJob.vue'
 import AppProgress from '~/components/ui/AppProgress.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
@@ -22,6 +23,7 @@ const { book, personal, editing, numbered } = defineProps<{
    editing?: boolean
    numbered?: boolean
    small?: boolean
+   job?: ActiveJob | undefined
 }>()
 
 const { user } = useSession()
@@ -44,6 +46,7 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
    <article class="group relative row-span-2 grid min-w-0 grid-rows-subgrid gap-y-0">
       <div class="relative self-end">
          <BookCover :book="book" class="shadow-book transition-shadow duration-400 ease-in-out group-hover:shadow-book-raised" />
+         <BookJob :job="job" />
          <template v-if="!personal && !editing">
             <span
                v-if="status === 'done'"

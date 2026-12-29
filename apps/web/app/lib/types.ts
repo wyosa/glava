@@ -7,6 +7,7 @@ export type Person = InferResponseType<(typeof api.people)[':address']['$get']>
 export type PictureChange = NonNullable<InferRequestType<typeof api.people.me.$put>['json']['banner']>
 export type Suggestion = InferResponseType<(typeof api.editor.books)[':id']['suggest']['$post'], 200>
 export type EditorState = InferResponseType<(typeof api.editor.books)[':id']['chapters']['$get']>
+export type ActiveJob = InferResponseType<typeof api.editor.jobs.$get>[number]
 export type Author = InferResponseType<typeof api.authors.$get>[number]
 export type AuthorPage = InferResponseType<(typeof api.authors)[':id']['$get'], 200>
 

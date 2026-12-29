@@ -16,6 +16,7 @@
    --color-fill: #2a62af;
    --color-fill-strong: #1a4a94;
    --color-fill-danger: #e5243b;
+   --color-fill-done: #2e7d64;
    --color-focus: #0a1e78;
    --color-navy: #0a1e78;
    --color-accent: #f04e16;
@@ -228,6 +229,17 @@
 
    .folder-tab:first-child::before {
       display: none;
+   }
+
+   /* The check on a button is drawn by hand once everything is saved. */
+   .saved-mark path {
+      stroke-dasharray: 24;
+      stroke-dashoffset: 24;
+   }
+
+   .saved-mark[data-drawn='true'] path {
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 0.35s ease-out 0.15s;
    }
 
    /* A row that scrolls sideways to the edge of the screen. */

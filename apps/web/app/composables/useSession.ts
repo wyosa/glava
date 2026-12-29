@@ -62,7 +62,9 @@ export function useSession() {
    const { data } = useQuery(sessionQuery)
    const user = computed(() => data.value?.user)
    const role = computed(() => user.value?.role as Role | undefined)
-   return { user, role }
+   // Those who prepare the books.
+   const isStaff = computed(() => role.value === 'admin' || role.value === 'editor')
+   return { user, role, isStaff }
 }
 
 // The client of Better Auth then opens the page of the provider by itself.

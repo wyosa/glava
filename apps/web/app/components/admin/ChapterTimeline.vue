@@ -101,11 +101,13 @@ useEventListener(
    strip,
    'wheel',
    (event: WheelEvent) => {
-      event.preventDefault()
       if (event.ctrlKey || event.metaKey) {
+         event.preventDefault()
          zoom(event.deltaY > 0 ? 1.15 : 1 / 1.15, timeAt(event.clientX))
-      } else {
-         look(from.value + ((event.deltaX || event.deltaY) / Math.max(1, width.value)) * span.value)
+      } else if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+         // Up and down belong to the page: the strip stands in its middle and must not catch who scrolls past.
+         event.preventDefault()
+         look(from.value + (event.deltaX / Math.max(1, width.value)) * span.value)
       }
    },
    { passive: false },

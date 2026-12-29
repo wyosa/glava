@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { BookDraft } from '~/lib/bookForm'
+import type { ActiveJob } from '~/lib/types'
 import { LANGUAGE_CODES } from '#shared/languages'
 import AuthorRows from '~/components/admin/AuthorRows.vue'
 import NameList from '~/components/admin/NameList.vue'
 import NamePicker from '~/components/admin/NamePicker.vue'
 import YearField from '~/components/admin/YearField.vue'
+import BookJob from '~/components/books/BookJob.vue'
 import ImagePicker from '~/components/forms/ImagePicker.vue'
 import AppField from '~/components/ui/AppField.vue'
 import AppSelect from '~/components/ui/AppSelect.vue'
@@ -13,6 +15,7 @@ import { useAuthors, useGenres } from '~/composables/useBooks'
 import { useSeries } from '~/composables/useCatalogAdmin'
 import { t } from '~/lib/i18n'
 
+defineProps<{ job: ActiveJob | undefined }>()
 // The cover is on its way, and a form saved now would lose it.
 defineEmits<{ upload: [isGoing: boolean] }>()
 const draft = defineModel<BookDraft>({ required: true })
@@ -64,7 +67,9 @@ const language = computed({
          :max-side="1200"
          :class="draft.cover ? 'mx-auto w-44 rounded-sm' : 'mx-auto aspect-2/3 w-44 rounded-sm'"
          @upload="$emit('upload', $event)"
-      />
+      >
+         <BookJob :job="job" />
+      </ImagePicker>
       <div class="space-y-4">
          <AppField v-model="draft.title" :label="t('words.title')" required maxlength="200" />
          <AuthorRows v-model="draft.authors" :known="authors ?? []" />

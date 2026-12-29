@@ -293,7 +293,7 @@ export const jobs = sqliteTable(
       id: text().primaryKey(),
       type: text({ enum: ['chapters'] }).notNull(),
       bookId: bookId(),
-      status: text({ enum: ['queued', 'running', 'done', 'failed'] })
+      status: text({ enum: ['queued', 'running', 'done', 'failed', 'stopped'] })
          .notNull()
          .default('queued'),
       step: text({ enum: ['transcribe', 'chapters'] })

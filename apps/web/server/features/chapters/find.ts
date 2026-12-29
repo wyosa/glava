@@ -7,7 +7,7 @@ import { bookKey, storage } from '../../core/storage'
 import { listFiles } from '../files/service'
 import { checkMatches, searchByMeaning } from './guess'
 import { matchEditions, withAnnouncement } from './match'
-import { deleteDrafts, describeBook, insertChapter, listChapters, listPhrases, replaceChapters, updateJob } from './store'
+import { deleteDrafts, describeBook, insertChapter, listChapters, listPhrases, replaceChapters, reportJob } from './store'
 
 // Five hours of speech or so: more in one question, and the model begins to miss chapters.
 const PART = 5000
@@ -42,13 +42,14 @@ async function saveMatches(
    bookId: string,
    { matches, next }: { matches: Match[]; next: number },
    phrases: Phrase[],
+   signal?: AbortSignal,
 ): Promise<number> {
    // One chapter in a whole recording means that the contents of the file are of no use.
    if (matches.length < 2) {
       return 0
    }
    const unsure = matches.filter(({ isSure }) => !isSure)
-   const checked = unsure.length === 0 ? [] : await checkMatches(unsure, phrases)
+   const checked = unsure.length === 0 ? [] : await checkMatches(unsure, phrases, signal)
    const found = [...matches.filter(({ isSure }) => isSure), ...checked]
       .map(({ title, phrase }) => ({ title, phrase: withAnnouncement(phrases, phrase) }))
       .sort((a, b) => a.phrase - b.phrase)
@@ -62,15 +63,16 @@ async function saveMatches(
 
 // findChapters keeps what it finds as drafts. The model names a phrase, and the time comes from the transcript: a model
 // makes up times.
-export async function findChapters(job: Job): Promise<void> {
+export async function findChapters(job: Job, signal?: AbortSignal): Promise<void> {
    const { bookId } = job
    const phrases = listPhrases(bookId)
    const { contents, ...matched } = matchEditions(await readEditions(bookId), phrases)
+   signal?.throwIfAborted()
    let next = job.cursor
    if (next === 0) {
       deleteDrafts(bookId)
-      next = await saveMatches(bookId, matched, phrases)
-      updateJob(job.id, { cursor: next, progress: next / Math.max(1, phrases.length) })
+      next = await saveMatches(bookId, matched, phrases, signal)
+      reportJob(job.id, { cursor: next, progress: next / Math.max(1, phrases.length) })
    }
 
    const isLast = (end: number) => phrases.length - end < REST
@@ -78,12 +80,12 @@ export async function findChapters(job: Job): Promise<void> {
       const end = isLast(next + PART) ? phrases.length : next + PART
       const recording = { book: describeBook(bookId), files: listFiles(bookId, 'audio'), contents, phrases }
       const known = listChapters(bookId, true)
-      const found = await searchByMeaning(
-         recording,
-         next,
-         end,
-         known.map(({ title }) => title),
-      )
+      const found = await searchByMeaning(recording, {
+         from: next,
+         to: end,
+         known: known.map(({ title }) => title),
+         signal,
+      })
       for (const chapter of found.flatMap((one) => toChapter(phrases, one))) {
          const isKnown = known.some(
             ({ fileId, startMs }) => fileId === chapter.fileId && Math.abs(startMs - chapter.startMs) < SAME_CHAPTER,
@@ -94,6 +96,6 @@ export async function findChapters(job: Job): Promise<void> {
          }
       }
       next = end
-      updateJob(job.id, { cursor: next, progress: next / phrases.length })
+      reportJob(job.id, { cursor: next, progress: next / phrases.length })
    }
 }

@@ -1,5 +1,5 @@
 import type { Link } from '../../../shared/links'
-import type { Chapter } from './store'
+import type { Chapter, Job } from './store'
 import { readEpub } from '../../core/epub'
 import { readReason, refusal } from '../../core/errors'
 import { needModel } from '../../core/openrouter'
@@ -19,7 +19,8 @@ import {
    updateJob,
 } from './store'
 
-export { findUnlinked, requeueInterrupted, takeJob, updateJob } from './store'
+export { findUnlinked, isJobRunning, listActiveJobs, reportJob, requeueInterrupted, stopJobs, takeJob } from './store'
+export type { Job } from './store'
 
 export function readEditor(bookId: string) {
    const drafts = listChapters(bookId, true)
@@ -36,7 +37,22 @@ export function readEditor(bookId: string) {
    }
 }
 
-// A failed job goes on from where it stopped. A finished one starts over, but the transcript is there already.
+// A job that has failed or was stopped goes on from the same place.
+function goOn(job: Job, audio: { id: string }[], texts: { id: string }[]): void {
+   // A recording uploaded since has not been listened to yet, and it moves everything found so far.
+   const isHeard = audio.every(({ id }) => lastPhrase(id) !== undefined)
+   // A text is linked before the search begins, so one without links has come since and was not in it.
+   const isSearched = isHeard && texts.every(({ id }) => findLinkMark(id) !== '')
+   updateJob(job.id, {
+      status: 'queued',
+      attempts: 0,
+      error: null,
+      ...(!isHeard && { step: 'transcribe' }),
+      ...(!isSearched && { cursor: 0 }),
+   })
+}
+
+// After a finished job the search starts over, but the transcript is there already.
 export function startJob(bookId: string): void {
    const audio = listFiles(bookId, 'audio')
    if (audio.length === 0) {
@@ -49,24 +65,11 @@ export function startJob(bookId: string): void {
    }
    needModel()
    const job = findLastJob(bookId)
-   if (job?.status === 'queued' || job?.status === 'running') {
-      return
+   if (job === undefined || job.status === 'done') {
+      insertJob(bookId)
+   } else if (job.status === 'failed' || job.status === 'stopped') {
+      goOn(job, audio, texts)
    }
-   if (job?.status === 'failed') {
-      // A recording uploaded since has not been listened to yet, and it moves everything found so far.
-      const isHeard = audio.every(({ id }) => lastPhrase(id) !== undefined)
-      // A text is linked before the search begins, so one without links has come since and was not in it.
-      const isSearched = isHeard && texts.every(({ id }) => findLinkMark(id) !== '')
-      updateJob(job.id, {
-         status: 'queued',
-         attempts: 0,
-         error: null,
-         ...(!isHeard && { step: 'transcribe' }),
-         ...(!isSearched && { cursor: 0 }),
-      })
-      return
-   }
-   insertJob(bookId)
 }
 
 export function saveChapters(bookId: string, chapters: Chapter[], publish: boolean): void {

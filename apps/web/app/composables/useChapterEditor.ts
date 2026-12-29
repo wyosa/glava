@@ -1,11 +1,13 @@
-import type { Book } from '~/lib/types'
+import type { MaybeRefOrGetter } from 'vue'
+import type { Book, EditorState } from '~/lib/types'
 import { useMutation, useQuery } from '@pinia/colada'
 import { useIntervalFn } from '@vueuse/core'
 import { parseResponse } from 'hono/client'
 import { useRefreshBooks } from '~/composables/useBooks'
+import { useRefreshJobs } from '~/composables/useJobs'
 import { api } from '~/lib/api'
 import { t } from '~/lib/i18n'
-import { inBook, soundOf, trackAt, tracksOf } from '~/lib/timeline'
+import { idsOf, inBook, soundOf, trackAt, tracksOf } from '~/lib/timeline'
 
 const ASK_EVERY = 3000
 
@@ -16,17 +18,24 @@ export interface EditedChapter {
    time: number
 }
 
-export function useChapterEditor(book: Book) {
+const isAtWork = (state: EditorState | undefined) => state?.job?.status === 'queued' || state?.job?.status === 'running'
+
+export function useChapterEditor(source: MaybeRefOrGetter<Book>) {
    const refreshBooks = useRefreshBooks()
-   const param = { id: book.id }
-   const tracks = tracksOf(soundOf(book))
+   const refreshJobs = useRefreshJobs()
+   const param = { id: toValue(source).id }
+   // The book comes anew after every change of it, and mostly with the same recording.
+   const tracks = computed<ReturnType<typeof tracksOf>>((known) => {
+      const next = tracksOf(soundOf(toValue(source)))
+      return known !== undefined && idsOf(known) === idsOf(next) ? known : next
+   })
 
    const {
       data: state,
       error,
       refetch,
    } = useQuery({
-      key: ['chapters', book.id],
+      key: ['chapters', param.id],
       query: async () => parseResponse(api.editor.books[':id'].chapters.$get({ param })),
       staleTime: 0,
       // The first answer fills the editor, so it must not be the one of the last visit.
@@ -38,12 +47,12 @@ export function useChapterEditor(book: Book) {
    let lastKey = 0
 
    const sorted = computed(() => [...chapters.value].sort((a, b) => a.time - b.time))
-   const isWorking = computed(() => state.value?.job?.status === 'queued' || state.value?.job?.status === 'running')
+   const isWorking = computed(() => isAtWork(state.value))
 
    function load(): void {
       chapters.value = (state.value?.chapters ?? []).map(({ fileId, startMs, title }) => {
          lastKey += 1
-         return { key: lastKey, title, time: inBook(tracks, fileId, startMs) ?? 0 }
+         return { key: lastKey, title, time: inBook(tracks.value, fileId, startMs) ?? 0 }
       })
       isChanged.value = false
    }
@@ -52,13 +61,22 @@ export function useChapterEditor(book: Book) {
    watch(
       state,
       (next, previous) => {
-         const isReady = previous?.job?.status !== 'done' && next?.job?.status === 'done'
+         // A job that was stopped halfway has found something too.
+         const isReady = previous?.job?.status !== next?.job?.status && !isAtWork(next)
          if (next !== undefined && (previous === undefined || (isReady && !isChanged.value))) {
             load()
          }
       },
       { immediate: true },
    )
+   // Files are uploaded and deleted beside the editor. A chapter stays where it is in its file, and goes together with it.
+   watch(tracks, (next, previous) => {
+      chapters.value = chapters.value.flatMap((chapter) => {
+         const track = trackAt(previous, chapter.time)
+         const time = track && inBook(next, track.id, chapter.time - track.start)
+         return time === undefined ? [] : [{ ...chapter, time }]
+      })
+   })
    useIntervalFn(() => {
       if (isWorking.value) {
          void refetch()
@@ -73,7 +91,7 @@ export function useChapterEditor(book: Book) {
    }
 
    function change(key: number, values: Partial<EditedChapter>): void {
-      const end = Math.max(0, (tracks.at(-1)?.end ?? 0) - 1000)
+      const end = Math.max(0, (tracks.value.at(-1)?.end ?? 0) - 1000)
       chapters.value = chapters.value.map((chapter) => {
          const next = { ...chapter, ...values }
          return chapter.key === key ? { ...next, time: Math.round(Math.min(Math.max(0, next.time), end)) } : chapter
@@ -90,7 +108,7 @@ export function useChapterEditor(book: Book) {
       mutation: async (publish: boolean) => {
          const sent = chapters.value
          const list = sorted.value.flatMap(({ title, time }) => {
-            const track = trackAt(tracks, time)
+            const track = trackAt(tracks.value, time)
             return track === undefined ? [] : [{ fileId: track.id, startMs: time - track.start, title }]
          })
          await parseResponse(api.editor.books[':id'].chapters.$put({ param, json: { chapters: list, publish } }))
@@ -98,10 +116,15 @@ export function useChapterEditor(book: Book) {
       },
       onSettled: async () => Promise.all([refetch(), refreshBooks()]),
    })
+   const refreshJob = async () => Promise.all([refetch(), refreshJobs()])
    const { mutateAsync: startJob } = useMutation({
       mutation: async () => parseResponse(api.editor.books[':id'].job.$post({ param })),
-      onSettled: async () => refetch(),
+      onSettled: refreshJob,
+   })
+   const { mutateAsync: stopJob } = useMutation({
+      mutation: async () => parseResponse(api.editor.books[':id'].job.$delete({ param })),
+      onSettled: refreshJob,
    })
 
-   return { state, error, refetch, chapters: sorted, isChanged, load, add, change, remove, save, startJob }
+   return { state, error, refetch, chapters: sorted, isChanged, load, add, change, remove, save, startJob, stopJob }
 }

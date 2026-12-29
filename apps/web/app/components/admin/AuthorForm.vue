@@ -46,16 +46,16 @@ const { error: removeError, run: removeAuthor } = useAction(async () => {
          <AppField v-model="name" :label="t('words.name')" required maxlength="200" />
          <AppTextArea v-model="bio" :label="t('authorForm.bio')" maxlength="5000" />
          <AppRefusal :text="error || removeError" />
-         <div class="flex flex-wrap items-center gap-3">
-            <AppButton :busy="busy" :disabled="isUploading" class="max-sm:flex-1">{{ t('common.save') }}</AppButton>
+         <div class="flex flex-wrap items-center justify-end gap-3">
             <AppConfirm
                :title="t('authorForm.deleteTitle')"
                :text="t('authorForm.deleteText')"
                :action="t('common.delete')"
                @confirm="removeAuthor()"
             >
-               <AppButton type="button" variant="danger"><IconTrash />{{ t('common.delete') }}</AppButton>
+               <AppButton type="button" variant="danger" class="max-sm:flex-1"><IconTrash />{{ t('common.delete') }}</AppButton>
             </AppConfirm>
+            <AppButton :busy="busy" :disabled="isUploading" class="max-sm:flex-1">{{ t('common.save') }}</AppButton>
          </div>
       </div>
    </form>

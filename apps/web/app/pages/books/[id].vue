@@ -6,6 +6,7 @@ import BookBackdrop from '~/components/books/BookBackdrop.vue'
 import BookCover from '~/components/books/BookCover.vue'
 import BookCrumbs from '~/components/books/BookCrumbs.vue'
 import BookFacts from '~/components/books/BookFacts.vue'
+import BookJob from '~/components/books/BookJob.vue'
 import BookLine from '~/components/books/BookLine.vue'
 import ChapterList from '~/components/player/ChapterList.vue'
 import AppAvatar from '~/components/ui/AppAvatar.vue'
@@ -15,6 +16,7 @@ import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { useBook, useBookMarks } from '~/composables/useBooks'
+import { useJobs } from '~/composables/useJobs'
 import { t } from '~/lib/i18n'
 import { placeInSeries } from '~/lib/series'
 import { bookTitle } from '~/lib/titles'
@@ -23,6 +25,7 @@ const route = useRoute('books-id')
 const router = useRouter()
 const { data: book, error, refetch } = useBook(() => route.params.id)
 const { setStatus, pickedStatus } = useBookMarks()
+const { jobOf } = useJobs()
 const { error: markError, run: mark } = useAction(setStatus)
 useHead({ title: () => book.value && bookTitle(book.value) })
 
@@ -65,10 +68,10 @@ function back(): void {
          </div>
          <AppRefusal :text="markError" class="relative mt-3 mb-4 md:hidden" />
          <!-- On a computer only the middle column scrolls: the cover and the buttons stay under the header. -->
-         <BookCover
-            :book="book"
-            class="mx-auto w-40 shadow-book md:sticky md:top-24 md:row-span-4 md:mx-0 md:w-full md:self-start xl:row-span-3"
-         />
+         <div class="relative mx-auto w-40 md:sticky md:top-24 md:row-span-4 md:mx-0 md:w-full md:self-start xl:row-span-3">
+            <BookCover :book="book" class="shadow-book" />
+            <BookJob :job="jobOf(book.id)" />
+         </div>
          <header class="relative mt-5 md:col-start-2 md:mt-0">
             <h1 class="text-xl font-bold text-balance wrap-anywhere md:text-3xl">{{ book.title }}</h1>
             <div class="mt-2 space-y-2 md:mt-3 md:text-muted">

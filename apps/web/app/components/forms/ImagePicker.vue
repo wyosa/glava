@@ -47,6 +47,7 @@ async function pick(event: Event): Promise<void> {
             <input type="file" accept="image/*" class="sr-only" @change="pick" />
             <IconLoader2 v-if="busy" class="size-7 animate-spin" /><IconPhotoPlus v-else class="size-7" />
          </label>
+         <slot />
       </div>
       <div class="mt-1.5 flex items-center justify-between gap-2 text-sm text-muted">
          <span>{{ label }}</span>

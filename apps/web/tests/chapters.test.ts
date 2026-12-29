@@ -1,12 +1,21 @@
 import type { Job } from '../server/features/chapters/store'
 import type { Reason } from '../shared/refusals'
 import { beforeAll, beforeEach, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import { db } from '../server/core/db'
 import { refusal, writeReason } from '../server/core/errors'
 import { files } from '../server/core/schema'
 import { findChapters } from '../server/features/chapters/find'
-import { linkBook } from '../server/features/chapters/service'
-import { findLastJob, insertPhrase, requeueInterrupted, takeJob, updateJob } from '../server/features/chapters/store'
+import { findUnlinked, linkBook, linkText } from '../server/features/chapters/service'
+import {
+   findLastJob,
+   insertPhrase,
+   isJobRunning,
+   reportJob,
+   requeueInterrupted,
+   takeJob,
+   updateJob,
+} from '../server/features/chapters/store'
 import { addBook, register, send } from './client'
 import { playModel } from './model'
 
@@ -87,11 +96,14 @@ test('only editors prepare chapters', async () => {
       ['GET', 'chapters'],
       ['PUT', 'chapters'],
       ['POST', 'job'],
+      ['DELETE', 'job'],
       ['POST', 'suggest'],
    ] as const) {
       const body = method === 'GET' ? undefined : { chapters: [], publish: true }
       expect((await send(method, `/editor/books/${bookId}/${path}`, { cookie: reader.cookie, body })).status).toBe(403)
    }
+   expect((await send('GET', '/editor/jobs', { cookie: reader.cookie })).status).toBe(403)
+   expect((await send('GET', '/editor/jobs')).status).toBe(401)
 })
 
 test('the search does not start without an EPUB', async () => {
@@ -172,6 +184,63 @@ test('a failed search listens first to what was uploaded since', async () => {
    db.insert(files).values({ id: 'second', bookId, type: 'audio', path: 'b.mp3', name: 'b.mp3', size: 1, durationMs: 1000 }).run()
    await press()
    expect(job()).toMatchObject({ status: 'queued', step: 'transcribe', cursor: 0 })
+})
+
+test('a job that was stopped stays so, and goes on from the same place', async () => {
+   const press = async (method: 'POST' | 'DELETE') => send(method, `/editor/books/${bookId}/job`, { cookie: editor.cookie })
+   const listActive = async () =>
+      ((await (await send('GET', '/editor/jobs', { cookie: editor.cookie })).json()) as { bookId: string }[]).filter(
+         (active) => active.bookId === bookId,
+      )
+   // Heard to the end, but not looked for in the text yet.
+   db.delete(files).where(eq(files.id, 'second')).run()
+   updateJob(job().id, { status: 'queued', step: 'chapters', cursor: 5000, progress: 0.5 })
+   const { id } = job()
+   expect(await listActive()).toEqual([{ bookId, status: 'queued', step: 'chapters', progress: 0.5 }] as never)
+
+   updateJob(id, { status: 'running' })
+   await press('DELETE')
+   expect(job()).toMatchObject({ id, status: 'stopped' })
+   expect(isJobRunning(id)).toBe(false)
+   expect(await listActive()).toEqual([])
+   // The worker has not noticed it yet and tells its last word.
+   reportJob(id, { status: 'done', progress: 1 })
+   requeueInterrupted()
+   expect(job()).toMatchObject({ status: 'stopped', progress: 0.5 })
+
+   await linkBook(bookId)
+   await press('POST')
+   expect(job()).toMatchObject({ id, status: 'queued', step: 'chapters', cursor: 5000 })
+   // One that has not begun is stopped as well.
+   await press('DELETE')
+   expect(takeJob()).toBeUndefined()
+})
+
+test('a search that was stopped gives back the question to the model', async () => {
+   updateJob(job().id, { status: 'running', step: 'chapters', cursor: 0 })
+   const stop = new AbortController()
+   stop.abort()
+   expect(await findChapters(job(), stop.signal).catch((error: Error) => error.name)).toBe('AbortError')
+   expect(asked).toEqual([])
+   updateJob(job().id, { status: 'stopped' })
+})
+
+test('a new text is linked while the search is stopped, but not before the whole recording is heard', async () => {
+   // The tests of other files leave books of their own in the same database.
+   async function nextUnlinked(): Promise<string | undefined> {
+      for (let next = findUnlinked(); next !== undefined; next = findUnlinked()) {
+         if (next.bookId === bookId) {
+            return next.textId
+         }
+         await linkText(next)
+      }
+      return undefined
+   }
+   db.insert(files).values({ id: 'later', bookId, type: 'epub', path: 'later.epub', name: 'later.epub', size: 1 }).run()
+   updateJob(job().id, { status: 'stopped', step: 'transcribe' })
+   expect(await nextUnlinked()).toBeUndefined()
+   updateJob(job().id, { step: 'chapters' })
+   expect(await nextUnlinked()).toBe('later')
 })
 
 test('the editor learns why a search has failed, but not what has broken inside', async () => {

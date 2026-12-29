@@ -42,7 +42,7 @@ const OPENING = 120
 
 // checkMatches asks about the chapters that comparing the words left uncertain. The model sees only the phrases nearby,
 // how the chapter before ends and how this one begins. Chapters it does not see there are left out.
-export async function checkMatches(matches: Match[], phrases: Phrase[]): Promise<Match[]> {
+export async function checkMatches(matches: Match[], phrases: Phrase[], signal?: AbortSignal): Promise<Match[]> {
    const answers = new Map<number, number | null>()
    for (let from = 0; from < matches.length; from += AT_ONCE) {
       const material = matches.slice(from, from + AT_ONCE).map(({ title, phrase, before, after }, i) => {
@@ -50,7 +50,7 @@ export async function checkMatches(matches: Match[], phrases: Phrase[]): Promise
          const lines = phrases.slice(first, phrase + AROUND).map(({ text }, k) => `${first + k}: ${text}`)
          return `n: ${from + i}, ${title}\nThe end of the text before it: ${before || '(this is the beginning of the book)'}\nIts beginning: ${after}\nTranscript:\n${lines.join('\n')}`
       })
-      const { chapters } = await ask(checked, CHECK, material.join('\n\n'), 'low')
+      const { chapters } = await ask(checked, CHECK, material.join('\n\n'), { effort: 'low', signal })
       chapters.forEach(({ n, id }) => {
          answers.set(n, id)
       })
@@ -128,7 +128,10 @@ function excerptsOf({ files, phrases }: Recording, from: number, to: number): st
 }
 
 // searchByMeaning looks for chapters when there is no text to compare the recording with. known are those found before from.
-export async function searchByMeaning(recording: Recording, from: number, to: number, known: string[]) {
+export async function searchByMeaning(
+   recording: Recording,
+   { from, to, known, signal }: { from: number; to: number; known: string[]; signal?: AbortSignal | undefined },
+) {
    const { book, files, contents } = recording
    const length = files.reduce((sum, { durationMs }) => sum + durationMs, 0)
    const openings = contents.map(({ title, text }) => `${title}: ${text.slice(0, OPENING)}`)
@@ -138,7 +141,7 @@ export async function searchByMeaning(recording: Recording, from: number, to: nu
       ...(known.length > 0 ? [`Already found before: ${known.join('; ')}`] : []),
       `Excerpts:${excerptsOf(recording, from, to)}`,
    ]
-   const { chapters } = await ask(searched, SEARCH, material.join('\n\n'), 'low')
+   const { chapters } = await ask(searched, SEARCH, material.join('\n\n'), { effort: 'low', signal })
    return chapters.flatMap(({ id, title }) =>
       id >= from && id < to && title.trim() !== '' ? [{ phrase: id, title: title.trim() }] : [],
    )
