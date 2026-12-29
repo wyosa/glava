@@ -7,7 +7,24 @@
 /____/
 ```
 
-A home library for you and your friends: read, listen to and track books.
+A home library for you and your friends — read, listen to and track books.
+
+### Features
+
+- 📖 **Reader** — EPUB with a choice of fonts, themes and margins, footnotes, search in the text, several editions of one book
+- 🎧 **Player** — one for all your devices, start on the phone and go on at the computer. Speed, sleep timer, history
+- 🔗 **One place in the book** — stop listening and go on reading from there, and back. Works once AI has found the chapters
+- ✨ **Book details with AI** — description, genres, series, year and age rating are filled in from a file or just a title and an author
+- 🔖 **Audiobook chapters with AI** — it listens to the recording, compares it with the EPUB and marks the chapters. You check and publish
+- 📚 **Your shelves** — want to read, reading, finished, with ratings and progress
+- 👤 **Public profile** — a page with your books, a short link, an avatar and a banner, moving ones too
+- 🔐 **Open or closed registration** — by invite, with approval or for everyone. Sign in with Google, Telegram or GitHub, no passwords
+- 📱 **On your phone** — installs as an app and keeps books for reading and listening offline
+- 🌍 **Two languages** — English and Russian, in a light and a dark theme
+
+The AI features need an [OpenRouter](https://openrouter.ai/keys) key, everything else works without it.
+
+📸 **[See how it looks →](SHOWCASE.md)**
 
 ### What you need
 
