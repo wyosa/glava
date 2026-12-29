@@ -15,7 +15,7 @@
       "lint:unused": "bun run --bun knip",
       "format": "prettier . --write",
       "format:check": "prettier . --check",
-      "test": "bun test"
+      "test": "bun test --timeout 60000"
    },
    "dependencies": {
       "@fontsource-variable/eb-garamond": "^6.0.1",

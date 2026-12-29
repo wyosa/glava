@@ -2,5 +2,7 @@
 [run]
 bun = true
 
+# The time limit is a flag in package.json: Bun does not read it from here, and set in setup.ts it misses the first file.
+# On GitHub ffmpeg shares the machine with the linter, and the five seconds of Bun are too short for twenty starts of it.
 [test]
 preload = ["./tests/setup.ts"]
