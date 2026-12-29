@@ -30,7 +30,8 @@ const { error: markError, run: mark } = useAction(setStatus)
 useHead({ title: () => book.value && bookTitle(book.value) })
 
 const hasAudio = computed(() => book.value?.files.some(({ type }) => type === 'audio'))
-const isWanted = computed(() => (pickedStatus.value === undefined ? book.value?.progress?.status : pickedStatus.value) === 'want')
+const status = computed(() => (pickedStatus.value === undefined ? book.value?.progress?.status : pickedStatus.value))
+const isWanted = computed(() => status.value === 'want')
 
 function back(): void {
    if (router.options.history.state.back !== null) {
@@ -58,7 +59,9 @@ function back(): void {
             <AppIconButton :label="t('common.back')" class="size-11 bg-page/60 text-ink backdrop-blur" @click="back"
                ><IconChevronLeft
             /></AppIconButton>
+            <!-- A book that is begun or finished is not wanted any more, as on its card. -->
             <AppIconButton
+               v-if="status !== 'reading' && status !== 'done'"
                :label="isWanted ? t('book.unwant') : t('statuses.want')"
                class="size-11 bg-page/60 text-ink backdrop-blur"
                @click="mark({ id: book.id, status: isWanted ? null : 'want' })"

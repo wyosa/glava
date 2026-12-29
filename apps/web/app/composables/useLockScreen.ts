@@ -36,8 +36,9 @@ export function useLockScreen({ audio, book, segment, position, speed, isPlaying
             ? null
             : new MediaMetadata({
                  title: segment.value?.title ?? title,
-                 album: title,
-                 artist: authorNames(authors),
+                 // The iPhone shows only the artist under the name of the chapter, and the name of the book belongs there.
+                 artist: title,
+                 album: authorNames(authors),
                  artwork: cover === null ? [] : [{ src: cover }],
               })
    })

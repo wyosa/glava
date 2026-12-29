@@ -1,10 +1,10 @@
 import type { Book } from '../../app/lib/types'
-import { beforeAll, expect, test } from 'bun:test'
+import { afterEach, beforeAll, expect, setSystemTime, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { db } from '../../server/core/db'
 import { books, files } from '../../server/core/schema'
 import { register, send } from '../client'
-import { network, playFor, wake } from './browser'
+import { loads, lock, network, playFor, wake } from './browser'
 import { mount } from './mount'
 import { useDevices, usePlayer, useTextPosition, useUntoldPages } from './page'
 
@@ -206,4 +206,94 @@ test('a page waits until the server takes it, and is let go when the book is gon
    network.status = 0
    await pages.sendAll()
    expect(pages.pages.gone).toBeUndefined()
+})
+
+const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
+const ownAgent = navigator.userAgent
+const beAn = (userAgent: string) => Object.defineProperty(navigator, 'userAgent', { value: userAgent, configurable: true })
+
+afterEach(() => {
+   setSystemTime()
+   beAn(ownAgent)
+})
+
+// The clock goes on while the sound does not, and the player has the time to notice.
+async function standStill(seconds: number): Promise<void> {
+   setSystemTime(Date.now() + seconds * 1000)
+   await Bun.sleep(1200)
+}
+
+test('a sound that stands still is loaded anew once, and then the player says that it does not play', async () => {
+   const player = await openPlayer('field', 100_000)
+   playFor(1)
+   await standStill(1)
+   const before = loads()
+   await standStill(7)
+   expect([loads(), player.position, player.isPlaying]).toEqual([before + 1, 101_000, true])
+
+   await standStill(1)
+   await standStill(7)
+   expect([loads(), player.position, player.isPlaying]).toEqual([before + 1, 101_000, false])
+   expect(player.error).not.toBe('')
+
+   player.play()
+   await Bun.sleep(30)
+   expect([loads(), player.position, player.isPlaying]).toEqual([before + 2, 101_000, true])
+   await player.leave()
+})
+
+test('a sound that goes on, or has just started after a long sleep, is left alone', async () => {
+   const player = await openPlayer('field', 100_000)
+   playFor(1)
+   player.pause()
+   await Bun.sleep(1200)
+   const before = loads()
+   player.play()
+   await standStill(60)
+   for (let n = 0; n < 3; n += 1) {
+      playFor(5)
+      await standStill(5)
+   }
+   expect([loads(), player.isPlaying]).toEqual([before, true])
+   await player.leave()
+})
+
+test('who opens the app to a silent sound hears it at once', async () => {
+   const player = await openPlayer('field', 100_000)
+   playFor(1)
+   lock()
+   await standStill(1)
+   const before = loads()
+   wake()
+   await standStill(2)
+   expect([loads(), player.position, player.isPlaying]).toEqual([before + 1, 101_000, true])
+   await player.leave()
+})
+
+test('an iPhone loads the sound anew after a pause on a locked screen, and other devices do not', async () => {
+   for (const [userAgent, again] of [
+      [iPhone, 1],
+      [ownAgent, 0],
+   ] as const) {
+      beAn(userAgent)
+      const player = await openPlayer('field', 100_000)
+      playFor(1)
+      lock()
+      player.pause()
+      await Bun.sleep(30)
+      const before = loads()
+      // A short pause does not cost a new start.
+      player.playHere()
+      await Bun.sleep(30)
+      player.pause()
+      await Bun.sleep(30)
+      expect(loads()).toBe(before)
+
+      setSystemTime(Date.now() + 60_000)
+      player.playHere()
+      await Bun.sleep(30)
+      expect([loads(), player.position, player.isPlaying]).toEqual([before + again, 101_000, true])
+      wake()
+      await player.leave()
+   }
 })

@@ -72,7 +72,7 @@ How to run, check and deploy the app: `README.md`.
 - A request a book needs to open offline goes both into `pwa.ts` and `app/lib/caches.ts`. The service worker never reloads the page by itself.
 - `shared/crop.ts` draws both the preview and the finished file with one matrix. `PublicPage` repeats the proportions of `shapes` in its classes: change both.
 - The address of an uncropped picture goes only to its owner. `AppPicture` shows everything that may move.
-- The page can only color the status bar of the iPhone: `theme-color` before iOS 26, the background of a fixed strip at the top after it. Check `BookBackdrop.vue` in both Chrome and Safari.
+- The page can only color the status bar of the iPhone: `theme-color` before iOS 26, the background of a fixed strip at the top after it. Whatever covers the whole screen holds a `bar-strip` in its colour, or the bar keeps the colour of the page before. Check `BookBackdrop.vue` in both Chrome and Safari.
 
 ## Checks
 

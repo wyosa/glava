@@ -30,6 +30,7 @@ useHead({ meta: () => (open.value ? [{ name: 'theme-color', content: store.theme
             :aria-describedby="undefined"
             class="sheet fixed inset-0 z-40 flex flex-col bg-linear-to-b from-soft to-page px-6 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))] outline-none md:hidden"
          >
+            <div class="bar-strip bg-soft" />
             <DialogClose as-child>
                <AppIconButton :label="t('player.fold')" class="-ml-2"><IconChevronDown class="size-7" /></AppIconButton>
             </DialogClose>

@@ -52,6 +52,9 @@ class FakeAudio extends EventTarget {
    playbackRate = 1
    defaultPlaybackRate = 1
    volume = 1
+   readyState = 4
+   HAVE_FUTURE_DATA = 3
+   loads = 0
    #src = ''
 
    get src(): string {
@@ -60,6 +63,7 @@ class FakeAudio extends EventTarget {
 
    set src(address: string) {
       this.#src = address
+      this.loads += 1
       this.currentTime = 0
       this.paused = true
       setTimeout(() => this.dispatchEvent(new Event('loadedmetadata')))
@@ -98,6 +102,9 @@ export function playFor(seconds: number): void {
       audio.dispatchEvent(new Event('timeupdate'))
    }
 }
+
+// loads counts how many times the app has given a file to its sound.
+export const loads = () => audios.at(-1)?.loads ?? 0
 
 class FakeEventSource {
    static CLOSED = 2
@@ -162,5 +169,14 @@ Object.assign(globalThis, {
    },
 })
 
-// wake is what a phone does when it is unlocked.
-export const wake = () => document.dispatchEvent(new Event('visibilitychange'))
+function show(visibilityState: 'visible' | 'hidden'): void {
+   document.visibilityState = visibilityState
+   document.dispatchEvent(new Event('visibilitychange'))
+}
+// lock and wake are what a phone does with the page when somebody locks and unlocks it.
+export const lock = () => {
+   show('hidden')
+}
+export const wake = () => {
+   show('visible')
+}

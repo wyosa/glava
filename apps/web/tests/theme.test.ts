@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { defaultLook, inApp, isDefault, readLook } from '../app/lib/readerLook'
+import { barColor, defaultLook, inApp, isDefault, readLook } from '../app/lib/readerLook'
 import { darkTheme, isDarkChoice, lightTheme, themeScript } from '../app/lib/theme'
 
 const css = await Bun.file('app/assets/main.css').text()
@@ -59,6 +59,11 @@ describe('the theme of a book', () => {
       expect(inApp(readLook('{"theme":"sepia","size":120}'), true)).toMatchObject({ theme: 'sepia', size: 120 })
       // Everybody had this one from the start.
       expect(inApp(readLook('{"theme":"light"}'), true).theme).toBe('dark')
+   })
+
+   test('gives the bar of a phone the page as dark as the person has made it', () => {
+      expect(barColor({ ...defaultLook, theme: 'sepia' })).toBe('rgb(247, 240, 224)')
+      expect(barColor({ ...defaultLook, brightness: 60 })).toBe('rgb(153, 153, 153)')
    })
 
    test('is no change of the settings while it follows the app', () => {

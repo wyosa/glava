@@ -56,6 +56,13 @@ export const themeColors: Record<Theme, { page: string; ink: string; link: strin
    dark: { page: '#07090f', ink: '#c9cad3', link: '#9aa0ff', mark: '#5c4a12' },
 }
 
+// The bar with the clock is out of reach for the shade that turns the brightness down, so it takes the colour the page has
+// under that shade. Counted here, because theme-color does not understand color-mix().
+export function barColor({ theme, brightness }: ReaderLook): string {
+   const channels = themeColors[theme].page.match(/\w\w/g) ?? []
+   return `rgb(${channels.map((channel) => Math.round((Number.parseInt(channel, 16) * brightness) / 100)).join(', ')})`
+}
+
 interface Size {
    width: number
    height: number

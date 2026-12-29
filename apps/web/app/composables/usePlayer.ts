@@ -12,6 +12,7 @@ import { useDevices } from '~/composables/useDevices'
 import { useLockScreen } from '~/composables/useLockScreen'
 import { useSaved } from '~/composables/useSaved'
 import { useSleepTimer } from '~/composables/useSleepTimer'
+import { useStuckSound } from '~/composables/useStuckSound'
 import { useUntoldPages } from '~/composables/useUntoldPages'
 import { useUntoldPlaces } from '~/composables/useUntoldPlaces'
 import { useVolume } from '~/composables/useVolume'
@@ -50,6 +51,16 @@ export const usePlayer = defineStore('player', () => {
    const isPlaying = ref(false)
    const error = ref('')
    const speed = useLocalStorage('player-speed', 1)
+   const { isLost, loadedAnew } = useStuckSound({
+      audio,
+      revive: () => {
+         move(position.value, true)
+      },
+      giveUp: () => {
+         audio.pause()
+         fail(t('player.notStarted'))
+      },
+   })
 
    const files = computed(() => (book.value ? soundOf(book.value) : []))
    const tracks = computed(() => tracksOf(files.value))
@@ -250,7 +261,7 @@ export const usePlayer = defineStore('player', () => {
          return
       }
       dropPastSleep()
-      const isReady = isHere.value && trackId !== '' && audio.error === null
+      const isReady = isHere.value && trackId !== '' && audio.error === null && !isLost()
       const page = book.value && placeOfPage(book.value, Math.max(toldAt, devices.playback?.at ?? 0))
       takeOver()
       // The place may have moved on while this device was asleep, so every start asks the server.
@@ -276,12 +287,13 @@ export const usePlayer = defineStore('player', () => {
          return
       }
       position.value = target
-      if (track.id === trackId && audio.error === null && pending === undefined) {
+      if (track.id === trackId && audio.error === null && pending === undefined && !isLost()) {
          audio.currentTime = (target - track.start) / 1000
       } else {
          trackId = track.id
          pending = target - track.start
          audio.src = saved.urlOf(track.id)
+         loadedAnew()
          // A new file resets the speed to the default one.
          audio.defaultPlaybackRate = speed.value
          audio.playbackRate = speed.value

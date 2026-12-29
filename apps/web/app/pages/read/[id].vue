@@ -24,7 +24,7 @@ import { useReaderMoves } from '~/composables/useReaderMoves'
 import { screenOf, screensOf } from '~/lib/bookPages'
 import { textsOf, usualText } from '~/lib/bookTexts'
 import { t } from '~/lib/i18n'
-import { isPhone, themeColors } from '~/lib/readerLook'
+import { barColor, isPhone } from '~/lib/readerLook'
 import { nextInSeries } from '~/lib/series'
 import { bookTitle } from '~/lib/titles'
 
@@ -91,7 +91,7 @@ const hasLater = computed(
 useHead({
    title: () => book.value && bookTitle(book.value),
    htmlAttrs: { 'data-theme': () => look.value.theme },
-   meta: [{ name: 'theme-color', content: () => themeColors[look.value.theme].page }],
+   meta: [{ name: 'theme-color', content: () => barColor(look.value) }],
 })
 
 const note = shallowRef<{ lines: string[]; href: string }>()
@@ -294,6 +294,8 @@ onBeforeUnmount(() => {
             class="pointer-events-none fixed inset-0 z-100 bg-black"
             :style="{ opacity: 1 - look.brightness / 100 }"
          />
+         <!-- After the shade, or the bar would take its black. -->
+         <div class="bar-strip z-100" :style="{ backgroundColor: barColor(look) }" />
       </Teleport>
    </main>
 </template>
