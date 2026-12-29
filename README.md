@@ -44,8 +44,6 @@ task app:asr:build  # once
 task dev:restart
 ```
 
-The app and its worker run in the background, `task dev:logs` shows what they say and `task dev:down` stops them.
-
 ### Server
 
 ```sh
@@ -55,35 +53,25 @@ task prod:up                                   # start, and update after git pul
 task prod:logs -- web                          # the link for the admin is here
 ```
 
-The recordings, the texts and the pictures live in [Garage](https://garagehq.deuxfleurs.fr), an S3 storage that starts beside the site. The database stays on the disk, and a backup takes both.
-
-Updating a server that kept its files on the disk takes two steps. Save a backup, then add `S3_ACCESS_KEY` and `S3_SECRET_KEY` from `deploy/prod/.env.example` to your `.env`. The files move to Garage by themselves after the start, and the site works meanwhile.
-
-Without the `S3_` settings the app keeps its files in a folder, as it does in development.
+Files are kept in [Garage](https://garagehq.deuxfleurs.fr), an S3 storage that starts together with the site.
 
 ### Commands
 
 | Command | What it does |
 | --- | --- |
 | `task` | List all commands |
-| `task dev:up` · `dev:down` · `dev:restart` | Start, stop and restart the app and its worker |
-| `task dev:ps` · `dev:logs` · `dev:info` | What runs · the logs · the address and the link for the admin |
-| `task prod:up` · `prod:down` · `prod:restart` | The same for the site on the server |
-| `task prod:ps` · `prod:logs` | What runs there · the logs |
+| `task dev:up` · `dev:down` · `dev:restart` · `dev:logs` | The app on your computer |
+| `task prod:up` · `prod:down` · `prod:restart` · `prod:logs` | The site on the server |
 | `task prod:backup` | Save the database and the files to `deploy/prod/backups` |
 | `task prod:restore -- backups/name.tar` | Restore a backup in place of the current data |
 | `task app:web:check` · `task ci` | Check the code · everything GitHub checks, except the image |
 | `task db:generate -- name` | Create a migration |
 
-In a terminal every command shows its steps, their progress and time. `TASK_UI=log` keeps the whole output of the steps, `TASK_UI=plain` turns the drawing off. Without Bun on the server the commands work the same, just without the drawing.
-
 ### What is where
 
 ```text
-apps/web/    Nuxt and Hono, SQLite, files on the disk or in S3, background jobs
-apps/asr/    Speech recognition in Rust, GPL-3.0
-deploy/      The image, settings for development and the server
-tools/ci/    Scripts of the checks
-tools/dev/   Start and stop of the app in development
-tools/task/  How the commands look in the terminal
+apps/web/  The app, Nuxt and Hono
+apps/asr/  Speech recognition in Rust, GPL-3.0
+deploy/    The image, settings for development and the server
+tools/     Scripts behind the commands
 ```
