@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Build context: repository root. One image runs both the site and the background jobs.
-FROM rust:1.100.1-slim-trixie AS asr
+FROM rust:1.101.0-slim-trixie AS asr
 
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /asr
