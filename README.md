@@ -7,50 +7,50 @@
 /____/
 ```
 
-Домашняя библиотека для себя и друзей: читать, слушать и трекать книги.
+A home library for you and your friends: read, listen to and track books. In English and Russian.
 
-### Что нужно
+### What you need
 
 - [Bun](https://bun.sh) 1.4.2, [Task](https://taskfile.dev/docs/installation), `ffmpeg`
-- Docker — для `task ci` и сервера
-- [Rust](https://rustup.rs) — для поиска глав в аудио
+- Docker, for `task ci` and the server
+- [Rust](https://rustup.rs), for finding chapters in audio
 
-### Разработка
-
-```sh
-task setup       # зависимости и хуки Git
-task dev         # http://localhost:3100, ссылка для админа — в консоли
-
-# Поиск глав: нужен OPENROUTER_API_KEY в deploy/dev/.env
-task setup:asr   # один раз
-task worker      # рядом с task dev
-```
-
-### Сервер
+### Development
 
 ```sh
-# Нужен Caddy в Docker-сети proxy, сайт для него — в deploy/prod/Caddyfile
-cp deploy/prod/.env.example deploy/prod/.env   # заполните
-task prod:up                                   # запуск и обновление после git pull
-task prod:logs -- web                          # здесь ссылка для админа
+task setup       # dependencies and Git hooks
+task dev         # http://localhost:3100, the link for the admin is in the console
+
+# Finding chapters: needs OPENROUTER_API_KEY in deploy/dev/.env
+task setup:asr   # once
+task worker      # next to task dev
 ```
 
-### Команды
+### Server
 
-| Команда | Что делает |
+```sh
+# Needs Caddy in the Docker network proxy, its site is in deploy/prod/Caddyfile
+cp deploy/prod/.env.example deploy/prod/.env   # fill it in
+task prod:up                                   # start, and update after git pull
+task prod:logs -- web                          # the link for the admin is here
+```
+
+### Commands
+
+| Command | What it does |
 | --- | --- |
-| `task` | Показать все команды |
-| `task stop` | Остановить `dev` и `worker` |
-| `task check` · `task ci` | Проверить код · всё, что проверяет GitHub, кроме образа |
-| `task db:generate -- имя` | Создать миграцию |
-| `task prod:backup` | Сохранить базу и книги в `deploy/prod/backups` |
-| `task prod:restore -- backups/имя.tar` | Восстановить копию вместо текущих данных |
+| `task` | List all commands |
+| `task stop` | Stop `dev` and `worker` |
+| `task check` · `task ci` | Check the code · everything GitHub checks, except the image |
+| `task db:generate -- name` | Create a migration |
+| `task prod:backup` | Save the database and the books to `deploy/prod/backups` |
+| `task prod:restore -- backups/name.tar` | Restore a backup in place of the current data |
 
-### Где что лежит
+### What is where
 
 ```text
-apps/web/    Nuxt и Hono, SQLite, фоновые задачи
-apps/asr/    Распознавание речи на Rust, GPL-3.0
-deploy/      Образ, настройки разработки и сервера
-tools/ci/    Скрипты проверок
+apps/web/    Nuxt and Hono, SQLite, background jobs
+apps/asr/    Speech recognition in Rust, GPL-3.0
+deploy/      The image, settings for development and the server
+tools/ci/    Scripts of the checks
 ```
