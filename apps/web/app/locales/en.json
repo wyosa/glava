@@ -324,6 +324,7 @@
       "upload": "Upload: {what}",
       "crop": "Change the area: {what}",
       "replace": "Replace: {what}",
+      "paste": "Paste from the clipboard: {what}",
       "preparing": "Processing…",
       "bannerHint": "A phone shows the whole banner, a computer only the part between the dashed lines",
       "movingHint": "Plays in a loop without sound, only the first {n} seconds",
@@ -338,7 +339,9 @@
       "noMemory": "There is not enough memory for this picture. Try a smaller one",
       "unreadable": "This picture does not open. Try JPEG, PNG or WebP",
       "foreign": "This picture could not be opened. Upload it as a file",
-      "tooBig": "The file is larger than 100 MB. Trim it and try again"
+      "tooBig": "The file is larger than 100 MB. Trim it and try again",
+      "clipboardClosed": "The browser did not let us read the clipboard. Allow access and try again",
+      "clipboardEmpty": "There is no picture in the clipboard. Copy one and try again"
    },
    "entry": {
       "title": "Sign in",

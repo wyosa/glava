@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { IconLoader2, IconPhotoPlus, IconTrash } from '@tabler/icons-vue'
+import { IconClipboard, IconLoader2, IconPhotoPlus, IconTrash } from '@tabler/icons-vue'
+import { useEventListener } from '@vueuse/core'
+import AppIconButton from '~/components/ui/AppIconButton.vue'
 import { useAction } from '~/composables/useAction'
 import { uploadImage } from '~/composables/useImageUpload'
+import { canReadClipboard, copiedPicture, pastedPicture } from '~/lib/clipboard'
 import { cn } from '~/lib/cn'
 import { t } from '~/lib/i18n'
 
@@ -13,8 +16,8 @@ const {
    busy,
    error,
    run: upload,
-} = useAction(async (file: File) => {
-   image.value = await uploadImage(file, props.maxSide)
+} = useAction(async (file: Blob | Promise<Blob>) => {
+   image.value = await uploadImage(await file, props.maxSide)
 })
 
 watch(busy, (isGoing) => {
@@ -30,6 +33,16 @@ async function pick(event: Event): Promise<void> {
    // The same file picked again must count as a change.
    input.value = ''
 }
+
+// Ctrl+V works wherever the focus is, so a page can have only one picker.
+useEventListener(document, 'paste', (event: ClipboardEvent) => {
+   const isInField = event.target instanceof Element && event.target.closest('input, textarea') !== null
+   const file = event.clipboardData ? pastedPicture(event.clipboardData, isInField) : undefined
+   if (file !== undefined && !busy.value) {
+      event.preventDefault()
+      void upload(file)
+   }
+})
 </script>
 
 <template>
@@ -49,17 +62,19 @@ async function pick(event: Event): Promise<void> {
          </label>
          <slot />
       </div>
-      <div class="mt-1.5 flex items-center justify-between gap-2 text-sm text-muted">
-         <span>{{ label }}</span>
-         <button
-            v-if="image"
-            type="button"
-            class="grid size-7 place-items-center"
-            :aria-label="t('common.removeNamed', { name: label })"
-            @click="image = null"
-         >
-            <IconTrash class="size-4.5" />
-         </button>
+      <div class="mt-1 -mr-1.5 flex min-h-8 items-center text-sm text-muted">
+         <span class="mr-auto">{{ label }}</span>
+         <AppIconButton
+            v-if="canReadClipboard()"
+            :label="t('picture.paste', { what: label })"
+            :disabled="busy"
+            class="size-8"
+            @click="upload(copiedPicture())"
+            ><IconClipboard class="size-4.5"
+         /></AppIconButton>
+         <AppIconButton v-if="image" :label="t('common.removeNamed', { name: label })" class="size-8" @click="image = null"
+            ><IconTrash class="size-4.5"
+         /></AppIconButton>
       </div>
       <p v-if="error" role="alert" class="text-sm text-accent">{{ error }}</p>
    </div>
