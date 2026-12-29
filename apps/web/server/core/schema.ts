@@ -2,6 +2,7 @@ import type { PictureEdit } from '../../shared/pictures'
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { AUTHOR_ROLES, FILE_TYPES, STATUSES } from '../../shared/books'
 import { LANGUAGE_CODES } from '../../shared/languages'
+import { LOCALES } from '../../shared/locales'
 import { ROLES } from '../../shared/roles'
 
 const moment = () => integer({ mode: 'timestamp_ms' })
@@ -27,6 +28,8 @@ export const users = sqliteTable('users', {
    banned: integer({ mode: 'boolean' }).notNull().default(false),
    banReason: text(),
    banExpires: moment(),
+   // false keeps a new person outside until an admin lets them in.
+   approved: integer({ mode: 'boolean' }).notNull().default(true),
    createdAt: createdAt(),
    updatedAt: createdAt(),
 })
@@ -93,6 +96,14 @@ export const invites = sqliteTable('invites', {
    createdAt: createdAt(),
    expiresAt: moment().notNull(),
    usedAt: moment(),
+})
+
+// What the admins have chosen for the whole library, in one row. There is none until somebody changes something.
+export const settings = sqliteTable('settings', {
+   id: integer().primaryKey(),
+   inviteOnly: integer({ mode: 'boolean' }).notNull(),
+   needsApproval: integer({ mode: 'boolean' }).notNull(),
+   cardLocale: text({ enum: LOCALES }),
 })
 
 export const authors = sqliteTable('authors', {

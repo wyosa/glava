@@ -6,6 +6,7 @@ import { LANGUAGE_CODES } from '../../../shared/languages'
 import { readEpub } from '../../core/epub'
 import { refusal } from '../../core/errors'
 import { ask } from '../../core/openrouter'
+import { readSettings } from '../../core/settings'
 import { listGenres } from '../catalog/service'
 import { bookPath, saveImage } from '../files/disk'
 import { listFiles } from '../files/service'
@@ -22,7 +23,6 @@ const card = z.object({
    language: z.enum(LANGUAGE_CODES).nullable(),
 })
 
-// The card is written in the language the app speaks to the person who fills it in.
 const writing: Record<Locale, { language: string; names: string; bad: string; good: string }> = {
    ru: {
       language: 'Russian',
@@ -37,6 +37,10 @@ const writing: Record<Locale, { language: string; names: string; bad: string; go
       good: '"St Petersburg, a hot summer in the 1860s. Rodion Raskolnikov has left the university because he cannot pay for it. He owes his landlady money and hardly ever leaves his tiny room under the roof"',
    },
 }
+
+// Everybody sees the same card, so the language an admin has set for the library goes before the one the app speaks to the
+// person who fills it in.
+const writingFor = (spoken: Locale) => writing[readSettings().cardLocale ?? spoken]
 
 const instructions = ({ language, names, bad, good }: (typeof writing)[Locale]) =>
    `You fill in the card of a book for a home library. You have what a person has already typed into it (card) and the metadata of the files of the book.
@@ -80,7 +84,7 @@ async function readFiles(bookId: string) {
 
 // suggestCard fills the form of a book, not the book: a person looks it over and saves it. The form comes along, because
 // what is typed there may not be saved yet.
-export async function suggestCard(bookId: string, { title, authors }: NamedBook, locale: Locale) {
+export async function suggestCard(bookId: string, { title, authors }: NamedBook, spoken: Locale) {
    const { names, epub, tags } = await readFiles(bookId)
    const hasFiles = names.length > 0
    if (!hasFiles && !isNamed({ title, authors })) {
@@ -93,7 +97,7 @@ export async function suggestCard(bookId: string, { title, authors }: NamedBook,
       audioTags: tags,
       knownGenres: listGenres().map(({ name }) => name),
    }
-   const answer = await ask(card, instructions(writing[locale]), JSON.stringify(material))
+   const answer = await ask(card, instructions(writingFor(spoken)), JSON.stringify(material))
    // Now and then the model puts "..." where it should tell about the book.
    const description = /\p{L}/u.test(answer.description) ? withoutDashes(answer.description) : ''
    const suggestion = { ...answer, description, cover: (epub?.cover && (await saveImage(epub.cover))) ?? null }

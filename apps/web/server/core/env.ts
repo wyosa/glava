@@ -15,18 +15,6 @@ function required(name: string, devValue: string): string {
    return devValue
 }
 
-// Only these two words: a typo must not decide who may come in.
-function flag(name: string, unset: boolean): boolean {
-   const value = process.env[name]
-   if (value === undefined || value === '') {
-      return unset
-   }
-   if (value !== 'true' && value !== 'false') {
-      throw new Error(`Set ${name} to true or false`)
-   }
-   return value === 'true'
-}
-
 function credentials(name: string): { clientId: string; clientSecret: string } | undefined {
    const clientId = process.env[`${name}_CLIENT_ID`]
    const clientSecret = process.env[`${name}_CLIENT_SECRET`]
@@ -40,8 +28,6 @@ export const env = {
    appUrl: required('APP_URL', 'http://localhost:3100'),
    authSecret: required('AUTH_SECRET', 'development-only-secret-of-glava-app'),
    dataDir: resolve(required('DATA_DIR', '../../data')),
-   // Closed until the server says otherwise: whoever has an account sees every book.
-   inviteOnly: flag('INVITE_ONLY', true),
    google: credentials('GOOGLE'),
    github: credentials('GITHUB'),
    telegram: credentials('TELEGRAM'),

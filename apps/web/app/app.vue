@@ -5,9 +5,6 @@ import { useSession } from '~/composables/useSession'
 import { useUntoldPages } from '~/composables/useUntoldPages'
 import { playingTitle } from '~/lib/titles'
 
-// Until a page knows its own name.
-useHead({ title: 'глава' })
-
 // The line to the other devices is open on every page, the reader too.
 const { user } = useSession()
 const player = usePlayer()

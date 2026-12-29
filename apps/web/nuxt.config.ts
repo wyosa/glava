@@ -38,7 +38,7 @@ export default defineNuxtConfig({
       head: {
          // Until app/plugins/locale.ts knows the language of the person.
          htmlAttrs: { lang: 'en' },
-         title: 'глава',
+         title: 'glava',
          viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
          meta: [{ name: 'robots', content: 'noindex' }, ...appHead.meta],
          link: appHead.link,

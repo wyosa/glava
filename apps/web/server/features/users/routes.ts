@@ -6,9 +6,27 @@ import { ROLES } from '../../../shared/roles'
 import { allow } from '../../core/access'
 import { found } from '../../core/errors'
 import { cropFields, imageAddress } from '../../core/pictures'
+import { changeSettings, readSettings } from '../../core/settings'
 import { listPersonalCards } from '../catalog/service'
 import { changePerson, createInvite } from './service'
-import { deleteInvite, findPerson, findPictureEdits, hasOpenInvite, listOpenInvites } from './store'
+import { approvePerson, deleteInvite, findPerson, findPictureEdits, hasOpenInvite, listOpenInvites } from './store'
+
+export const registration = new Hono<SignedIn>()
+   // Open to everyone: the page of the sign-in tells a guest how to get an account.
+   .get('/', (c) => {
+      const { inviteOnly, needsApproval } = readSettings()
+      return c.json({ inviteOnly, needsApproval })
+   })
+   // Only what has changed: a page left open since yesterday must not bring back the other setting.
+   .patch(
+      '/',
+      allow('admin'),
+      zValidator('json', z.object({ inviteOnly: z.boolean(), needsApproval: z.boolean() }).partial()),
+      (c) => {
+         changeSettings(c.req.valid('json'))
+         return c.json({})
+      },
+   )
 
 export const invites = new Hono<SignedIn>()
    .get('/', allow('admin'), (c) => c.json(listOpenInvites()))
@@ -39,6 +57,10 @@ export const people = new Hono<SignedIn>()
       return c.json({})
    })
    .get('/me/pictures', allow(), (c) => c.json(found(findPictureEdits(c.get('user').id))))
+   .put('/:id/approval', allow('admin'), (c) => {
+      found(approvePerson(c.req.param('id')))
+      return c.json({})
+   })
    // The public page, by the id of the person or by their handle.
    // The whole internet sees it, so it holds nothing but this.
    .get('/:address', (c) => {

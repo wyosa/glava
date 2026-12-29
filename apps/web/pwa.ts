@@ -19,7 +19,6 @@ export const appHead = {
    meta: [
       { name: 'theme-color', content: '#ffffff' },
       { name: 'mobile-web-app-capable', content: 'yes' },
-      { name: 'apple-mobile-web-app-title', content: 'глава' },
       { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
    ],
    link: [
@@ -35,12 +34,17 @@ export const appHead = {
    ],
 }
 
+// The types of the module do not know these fields yet. Browsers without them take the Russian name.
+const names = { ru: 'глава', en: 'glava' }
+const localizedNames = { name_localized: names, short_name_localized: names }
+
 export const pwa: Partial<ModuleOptions> = {
    // A new version waits until the app is closed: a reload would cut off a book somebody listens to.
    registerType: 'prompt',
    manifest: {
       name: 'глава',
       short_name: 'глава',
+      ...localizedNames,
       description: 'A library for your circle: read, listen and remember what you have read',
       lang: 'en',
       start_url: '/',

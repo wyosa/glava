@@ -1,5 +1,6 @@
 {
    "common": {
+      "appName": "glava",
       "save": "Save",
       "saved": "Saved",
       "delete": "Delete",
@@ -96,7 +97,7 @@
       "signOut": "Sign out"
    },
    "home": {
-      "title": "глава: your own library, always at hand",
+      "title": "glava: your own library, always at hand",
       "results": "Results for “{query}”",
       "checkTitle": "Check the title or search by author",
       "emptySection": "There are no books in this section yet",
@@ -237,7 +238,7 @@
       "where": "Where to listen",
       "playHere": "Listen here",
       "thisDevice": "This device",
-      "noDevices": "Open глава on another device and it will appear here",
+      "noDevices": "Open glava on another device and it will appear here",
       "playsOn": "Playing: {device}",
       "pausedOn": "Paused: {device}",
       "bookLeft": "{time} left in the book",
@@ -261,7 +262,7 @@
       "notAllowed": "The browser did not start the sound by itself. Press again",
       "notStarted": "It did not start. Check your connection and try again",
       "notLoaded": "The audio did not load. Check your connection and try again",
-      "noAnswer": "No answer from {device}. Open глава there and tap the screen"
+      "noAnswer": "No answer from {device}. Open glava there and tap the screen"
    },
    "device": {
       "unknown": "Unknown device",
@@ -325,7 +326,10 @@
       "welcomeBack": "Welcome back",
       "signInOrUp": "Sign in or sign up",
       "inviteOnly": "You can only create an account with an invite",
-      "openToAll": "If you have no account yet, it will be created when you first sign in",
+      "openToAll": "If you have no account yet, it will be created when you first sign in.",
+      "approvalNeeded": "A new account starts to work once an admin approves it.",
+      "waiting": "Waiting for approval",
+      "waitingText": "Your account is created. Once an admin approves it, sign in again the same way.",
       "invited": "You are invited",
       "invitedText": "Choose how to sign in. You can add other ways later in “Settings”.",
       "inviteDead": "This invite does not work",
@@ -351,7 +355,7 @@
       "codes": {
          "SESSION_NOT_FRESH": "For this, sign out and sign in again",
          "invite_required": "There is no such account. You can only create a new one with an invite",
-         "banned": "Your access is closed. Write to the administrator",
+         "BANNED_USER": "Your access is closed. Write to the administrator",
          "account_not_linked": "This email is already taken. Sign in the way you signed up",
          "access_denied": "Signing in was canceled",
          "account_already_linked_to_different_user": "This account is already connected to another person"
@@ -508,8 +512,24 @@
    "users": {
       "you": "(you)",
       "banned": "Access closed",
+      "waiting": "Waiting for approval",
       "noEmail": "No email",
       "ban": "Ban",
-      "unban": "Unban"
+      "unban": "Unban",
+      "approve": "Approve"
+   },
+   "registration": {
+      "title": "Registration",
+      "inviteOnly": "Invite only",
+      "inviteOnlyHint": "Only people with a link from “People” can create an account",
+      "needsApproval": "Approve new accounts",
+      "needsApprovalHint": "New people see the books once you approve them in “People”. Those who come with an invite wait too",
+      "openToAll": "Anyone can create an account now and see all the books right away."
+   },
+   "assistant": {
+      "title": "AI assistance",
+      "cardLanguage": "Language of book details",
+      "cardLanguageHint": "The AI fills in book details in this language, for everyone. Details already filled in stay as they are",
+      "asInterface": "Same as the interface"
    }
 }

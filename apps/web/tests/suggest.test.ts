@@ -5,6 +5,7 @@ import process from 'node:process'
 import { zipSync } from 'fflate'
 import { db } from '../server/core/db'
 import { files } from '../server/core/schema'
+import { changeSettings } from '../server/core/settings'
 import { register, send } from './client'
 import { playModel } from './model'
 
@@ -126,4 +127,43 @@ test('the card is written in the language of the app, and in Russian for an app 
    expect((await suggest()).status).toBe(200)
    expect(told).toContain('Write in Russian')
    expect((await suggest('xx')).status).toBe(400)
+})
+
+test('the language an admin has set for the cards goes before the one of the app', async () => {
+   const admin = await register('librarian', 'admin')
+   const { cookie } = await register('suggest in the set language', 'editor')
+   const made = await send('POST', '/books', { cookie, body: { title: 'Solaris', ...empty } })
+   const { id } = (await made.json()) as { id: string }
+   const languageFor = async (locale: string) => {
+      const body = { title: 'Solaris', authors: [{ name: 'Lem', role: 'author' }], locale }
+      expect((await send('POST', `/editor/books/${id}/suggest`, { cookie, body })).status).toBe(200)
+      return /Write in (\w+)/.exec(told)?.[1]
+   }
+   const set = async (cardLocale: unknown) =>
+      (await send('PATCH', '/assistant', { cookie: admin.cookie, body: { cardLocale } })).status
+   const current = async () => (await send('GET', '/assistant', { cookie: admin.cookie })).json()
+   answer = { ...empty, title: 'Solaris', year: 1961 }
+
+   expect(await current()).toEqual({ cardLocale: null })
+   expect(await set('ru')).toBe(200)
+   expect(await current()).toEqual({ cardLocale: 'ru' })
+   expect(await languageFor('en')).toBe('Russian')
+   // The settings share one row: a change of the registration leaves the language alone.
+   changeSettings({ needsApproval: false })
+   expect(await set('xx')).toBe(400)
+   expect(await languageFor('en')).toBe('Russian')
+   expect(await set('en')).toBe(200)
+   expect(await languageFor('ru')).toBe('English')
+   expect(await set(null)).toBe(200)
+   expect(await languageFor('en')).toBe('English')
+   expect(await languageFor('ru')).toBe('Russian')
+})
+
+test('only an admin sets the language of the cards', async () => {
+   const people = [await register('card editor', 'editor'), await register('card reader', 'user'), { cookie: '' }]
+   for (const { cookie } of people) {
+      const status = cookie === '' ? 401 : 403
+      expect((await send('GET', '/assistant', { cookie })).status).toBe(status)
+      expect((await send('PATCH', '/assistant', { cookie, body: { cardLocale: 'en' } })).status).toBe(status)
+   }
 })

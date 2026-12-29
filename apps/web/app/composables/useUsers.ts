@@ -1,5 +1,7 @@
 import type { Role } from '#shared/roles'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
+import { parseResponse } from 'hono/client'
+import { api } from '~/lib/api'
 import { authClient } from '~/lib/auth'
 
 const key = ['users']
@@ -14,7 +16,11 @@ export function useUsers() {
       refetch,
    } = useQuery({
       key,
-      query: async () => (await authClient.admin.listUsers({ query: { limit: 500, sortBy: 'createdAt' } })).users,
+      query: async () => {
+         const { users: list } = await authClient.admin.listUsers({ query: { limit: 500, sortBy: 'createdAt' } })
+         // The types of the plugin leave out the fields we have added.
+         return list as ((typeof list)[number] & { approved: boolean })[]
+      },
    })
    const setRole = useMutation({
       mutation: async (change: { userId: string; role: Role }) => authClient.admin.setRole(change),
@@ -26,5 +32,9 @@ export function useUsers() {
       },
       onSettled,
    })
-   return { users, error, refetch, setRole, setBan }
+   const approve = useMutation({
+      mutation: async (id: string) => parseResponse(api.people[':id'].approval.$put({ param: { id } })),
+      onSettled,
+   })
+   return { users, error, refetch, setRole, setBan, approve }
 }

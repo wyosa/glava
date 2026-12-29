@@ -18,6 +18,9 @@ export const providerIcons: Record<Provider, Component> = {
    dev: IconTool,
 }
 
+// The code of the server for an account no admin has approved yet.
+export const WAITING = 'approval_pending'
+
 // failureText explains the code a provider or the server has put into the address. unknown is for a code without words.
 export function failureText(code: unknown, unknown: MessageKey = 'failures.signIn'): string {
    if (typeof code !== 'string') {

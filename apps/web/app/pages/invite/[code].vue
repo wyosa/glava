@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { useQuery } from '@pinia/colada'
 import SignInButtons from '~/components/shell/SignInButtons.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { isInviteOpen } from '~/composables/useInvites'
-import { registrationQuery } from '~/composables/useSession'
+import { useRegistration } from '~/composables/useRegistration'
 import { t } from '~/lib/i18n'
-import { failureText } from '~/lib/providers'
+import { failureText, WAITING } from '~/lib/providers'
 
-definePageMeta({ layout: 'entry', open: true })
+definePageMeta({
+   layout: 'entry',
+   open: true,
+   // The account is there and the invite is spent, so this page would only call it dead.
+   middleware: async (to) => (to.query.error === WAITING ? navigateTo({ name: 'login', query: to.query }) : undefined),
+})
 
 const route = useRoute('invite-code')
-const { data: registration } = useQuery(registrationQuery)
+const { registration } = useRegistration()
 const isOpen = await isInviteOpen(route.params.code)
 useHead({ title: () => (isOpen ? t('entry.invited') : t('entry.inviteDead')) })
 </script>
@@ -19,7 +23,10 @@ useHead({ title: () => (isOpen ? t('entry.invited') : t('entry.inviteDead')) })
    <div class="mt-8 space-y-5">
       <template v-if="isOpen">
          <h1 class="text-2xl font-bold">{{ t('entry.invited') }}</h1>
-         <p class="text-muted">{{ t('entry.invitedText') }}</p>
+         <p class="text-muted">
+            {{ t('entry.invitedText') }}
+            {{ registration?.needsApproval ? t('entry.approvalNeeded') : '' }}
+         </p>
          <AppRefusal :text="failureText(route.query.error)" />
          <SignInButtons :invite="route.params.code" />
       </template>

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { env } from '../server/core/env'
+import { changeSettings } from '../server/core/settings'
 import { createInvite, inviteFirstAdmin } from '../server/features/users/service'
 import { link, register, send, sessionOf, signIn } from './client'
 
@@ -8,7 +8,7 @@ describe('registration', () => {
       const { landed, cookie } = await signIn('stranger')
       expect(landed).toContain('/login?error=invite_required')
       expect(await sessionOf(cookie)).toBeNull()
-      expect(await (await send('GET', '/registration')).json()).toEqual({ inviteOnly: true })
+      expect(await (await send('GET', '/registration')).json()).toEqual({ inviteOnly: true, needsApproval: false })
    })
 
    test('an invite works once', async () => {
@@ -41,14 +41,14 @@ describe('registration', () => {
 
 describe('open registration', () => {
    beforeAll(() => {
-      env.inviteOnly = false
+      changeSettings({ inviteOnly: false })
    })
    afterAll(() => {
-      env.inviteOnly = true
+      changeSettings({ inviteOnly: true })
    })
 
    test('lets a stranger in as a reader', async () => {
-      expect(await (await send('GET', '/registration')).json()).toEqual({ inviteOnly: false })
+      expect(await (await send('GET', '/registration')).json()).toEqual({ inviteOnly: false, needsApproval: false })
       const { landed, cookie } = await signIn('passer-by')
       expect(landed).toBe('/')
       expect((await sessionOf(cookie))?.user.role).toBe('user')
@@ -58,6 +58,80 @@ describe('open registration', () => {
       const code = createInvite('editor', null)
       expect((await sessionOf((await signIn('invited', code)).cookie))?.user.role).toBe('editor')
       expect((await sessionOf((await signIn('late', code)).cookie))?.user.role).toBe('user')
+   })
+})
+
+describe('approval', () => {
+   const PENDING = '/login?error=approval_pending'
+   const listed = async (cookie: string, name: string) => {
+      const { users } = (await (await send('GET', '/auth/admin/list-users?limit=500', { cookie })).json()) as {
+         users: { id: string; name: string; approved: boolean; role: string }[]
+      }
+      return users.find((user) => user.name === name)
+   }
+   const approve = async (cookie: string, id = '') => send('PUT', `/people/${id}/approval`, { cookie })
+
+   beforeAll(() => {
+      changeSettings({ inviteOnly: false, needsApproval: true })
+   })
+   afterAll(() => {
+      changeSettings({ inviteOnly: true, needsApproval: false })
+   })
+
+   test('a new person stays outside until an admin lets them in', async () => {
+      const admin = await register('gatekeeper', 'admin')
+      for (const visit of [await signIn('newcomer'), await signIn('newcomer')]) {
+         expect(visit.landed).toContain(PENDING)
+         expect(await sessionOf(visit.cookie)).toBeNull()
+         expect((await send('GET', '/books', { cookie: visit.cookie })).status).toBe(401)
+      }
+      const person = await listed(admin.cookie, 'newcomer')
+      expect(person).toMatchObject({ approved: false, role: 'user' })
+      expect((await send('GET', `/people/${person?.id}`)).status).toBe(404)
+
+      expect((await approve(admin.cookie, person?.id)).status).toBe(200)
+      const { landed, cookie } = await signIn('newcomer')
+      expect(landed).toBe('/')
+      expect((await send('GET', '/books', { cookie })).status).toBe(200)
+      expect((await send('GET', `/people/${person?.id}`)).status).toBe(200)
+      expect((await approve(admin.cookie, 'nobody')).status).toBe(404)
+   })
+
+   test('an invite of an admin brings its role and waits too', async () => {
+      const admin = await register('host', 'admin')
+      const invite = await send('POST', '/invites', { cookie: admin.cookie, body: { role: 'editor' } })
+      const { code } = (await invite.json()) as { code: string }
+      expect((await signIn('guest', code)).landed).toContain(PENDING)
+      await approve(admin.cookie, (await listed(admin.cookie, 'guest'))?.id)
+      expect((await sessionOf((await signIn('guest')).cookie))?.user.role).toBe('editor')
+   })
+
+   test('the first admin comes in by the link of the server', async () => {
+      const { landed, cookie } = await signIn('founder', createInvite('admin', null))
+      expect(landed).toBe('/')
+      expect((await sessionOf(cookie))?.user.role).toBe('admin')
+   })
+
+   test('those who came before the setting stay in, and those who wait go on waiting after it', async () => {
+      changeSettings({ needsApproval: false })
+      expect((await signIn('early')).landed).toBe('/')
+      changeSettings({ needsApproval: true })
+      expect((await signIn('early')).landed).toBe('/')
+      expect((await signIn('patient')).landed).toContain(PENDING)
+      changeSettings({ needsApproval: false })
+      expect((await signIn('patient')).landed).toContain(PENDING)
+      changeSettings({ needsApproval: true })
+   })
+
+   test('a refused person does not come in, even approved', async () => {
+      const admin = await register('strict', 'admin')
+      await signIn('unwanted')
+      const id = (await listed(admin.cookie, 'unwanted'))?.id
+      await send('POST', '/auth/admin/ban-user', { cookie: admin.cookie, body: { userId: id } })
+      await approve(admin.cookie, id)
+      const { landed, cookie } = await signIn('unwanted')
+      expect(landed).toContain('/login?error=')
+      expect(await sessionOf(cookie)).toBeNull()
    })
 })
 
@@ -98,6 +172,24 @@ describe('roles', () => {
       expect((await send('POST', '/auth/admin/set-role', { cookie: editor.cookie, body: promote })).status).toBe(403)
    })
 
+   test('only an admin decides who may register, one setting at a time', async () => {
+      const admin = await register('keeper', 'admin')
+      const people = [await register('helper', 'editor'), await register('visitor', 'user'), { cookie: '', id: '' }]
+      for (const { cookie } of people) {
+         const status = cookie === '' ? 401 : 403
+         expect((await send('PATCH', '/registration', { cookie, body: { inviteOnly: false } })).status).toBe(status)
+         expect((await send('PUT', `/people/${admin.id}/approval`, { cookie })).status).toBe(status)
+      }
+      const change = async (body: unknown) => {
+         const { status } = await send('PATCH', '/registration', { cookie: admin.cookie, body })
+         return [status, await (await send('GET', '/registration')).json()]
+      }
+      expect(await change({ needsApproval: true })).toEqual([200, { inviteOnly: true, needsApproval: true }])
+      expect(await change({ inviteOnly: false })).toEqual([200, { inviteOnly: false, needsApproval: true }])
+      expect(await change({ inviteOnly: 'no' })).toEqual([400, { inviteOnly: false, needsApproval: true }])
+      expect(await change({ inviteOnly: true, needsApproval: false })).toEqual([200, { inviteOnly: true, needsApproval: false }])
+   })
+
    test('a ban ends the sessions and closes the door', async () => {
       const admin = await register('boss', 'admin')
       const user = await register('banned', 'user')
@@ -105,6 +197,7 @@ describe('roles', () => {
       await send('POST', '/auth/admin/ban-user', { cookie: admin.cookie, body: { userId: user.id } })
 
       expect(await sessionOf(user.cookie)).toBeNull()
-      expect((await signIn('banned')).landed).toContain('/login?error=')
+      // The app finds the words by this code.
+      expect((await signIn('banned')).landed).toContain('/login?error=BANNED_USER')
    })
 })

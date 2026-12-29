@@ -37,7 +37,7 @@ export function hasActiveAdmin(): boolean {
    const admin = db
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.role, 'admin'), eq(users.banned, false)))
+      .where(and(eq(users.role, 'admin'), eq(users.banned, false), eq(users.approved, true)))
       .get()
    return admin !== undefined
 }
@@ -47,9 +47,15 @@ export function findPerson(address: string) {
    return db
       .select({ id: users.id, name: users.name, image: users.image, banner: users.banner, handle: users.handle })
       .from(users)
-      .where(and(or(eq(users.id, address), eq(users.handle, toHandle(address))), eq(users.banned, false)))
+      .where(
+         and(or(eq(users.id, address), eq(users.handle, toHandle(address))), eq(users.banned, false), eq(users.approved, true)),
+      )
       .orderBy(desc(eq(users.id, address)))
       .get()
+}
+
+export function approvePerson(id: string) {
+   return db.update(users).set({ approved: true }).where(eq(users.id, id)).returning({ id: users.id }).get()
 }
 
 export function findPictureEdits(id: string) {

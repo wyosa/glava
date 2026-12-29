@@ -13,7 +13,9 @@ import { t } from '~/lib/i18n'
 import { roleOptions } from '~/lib/roles'
 
 const { user: me } = useSession()
-const { users, error: loadError, refetch, setRole, setBan } = useUsers()
+const { users, error: loadError, refetch, setRole, setBan, approve } = useUsers()
+// Those who wait for an answer come first.
+const people = computed(() => users.value?.toSorted((one, other) => Number(one.approved) - Number(other.approved)))
 
 const { error: roleError, run: changeRole } = useAction(async (userId: string, role: Role) =>
    setRole.mutateAsync({ userId, role }),
@@ -21,6 +23,7 @@ const { error: roleError, run: changeRole } = useAction(async (userId: string, r
 const { error: banError, run: changeBan } = useAction(async (userId: string, banned: boolean) =>
    setBan.mutateAsync({ userId, banned }),
 )
+const { error: approvalError, run: letIn } = useAction(approve.mutateAsync)
 </script>
 
 <template>
@@ -28,10 +31,10 @@ const { error: banError, run: changeBan } = useAction(async (userId: string, ban
       <h2 class="text-xl leading-10 font-bold">
          {{ t('words.people') }} <span class="font-medium text-muted">{{ users?.length }}</span>
       </h2>
-      <AppRefusal :text="roleError || banError" />
-      <AppLoading v-if="!users" :error="loadError" class="py-10" @retry="refetch()" />
+      <AppRefusal :text="roleError || banError || approvalError" />
+      <AppLoading v-if="!people" :error="loadError" class="py-10" @retry="refetch()" />
       <ul v-else class="divide-y divide-line rounded-2xl border border-line">
-         <li v-for="user in users" :key="user.id" class="flex flex-wrap items-center gap-3 p-4">
+         <li v-for="user in people" :key="user.id" class="flex flex-wrap items-center gap-3 p-4">
             <AppAvatar :name="user.name" :image="user.image" />
             <div class="min-w-0 flex-1 basis-40">
                <p class="truncate font-semibold">
@@ -39,6 +42,9 @@ const { error: banError, run: changeBan } = useAction(async (userId: string, ban
                   <span v-if="user.id === me?.id" class="font-normal text-muted">{{ t('users.you') }}</span>
                   <span v-if="user.banned" class="ml-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-xs text-accent">{{
                      t('users.banned')
+                  }}</span>
+                  <span v-else-if="!user.approved" class="ml-1 rounded-md bg-soft px-1.5 py-0.5 text-xs text-primary">{{
+                     t('users.waiting')
                   }}</span>
                </p>
                <p class="truncate text-sm text-muted">{{ isRealEmail(user.email) ? user.email : t('users.noEmail') }}</p>
@@ -51,6 +57,7 @@ const { error: banError, run: changeBan } = useAction(async (userId: string, ban
                   :model-value="user.role as Role"
                   @update:model-value="changeRole(user.id, $event)"
                />
+               <AppButton v-if="!user.approved && !user.banned" @click="letIn(user.id)">{{ t('users.approve') }}</AppButton>
                <AppButton variant="soft" @click="changeBan(user.id, !user.banned)">{{
                   user.banned ? t('users.unban') : t('users.ban')
                }}</AppButton>

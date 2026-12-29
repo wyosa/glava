@@ -71,6 +71,20 @@
       "when": 1798546933280,
       "tag": "0009_one_text_no_more",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798551893966,
+      "tag": "0010_settings_and_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798552567303,
+      "tag": "0011_card_language",
+      "breakpoints": true
     }
   ]
 }

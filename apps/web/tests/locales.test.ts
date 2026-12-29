@@ -43,8 +43,8 @@ describe('the words of the app', () => {
    })
 
    test('stand nowhere but in the dictionaries', () => {
-      // The name of the app, the name of the language itself and the letter the search does not tell from its neighbour.
-      const allowed = /'глава'|"глава"|'Русский'|'ё', 'е'/g
+      // The name of the language itself and the letter the search does not tell from its neighbour.
+      const allowed = /'Русский'|'ё', 'е'/g
       const strays = code.flatMap(({ path, text }) =>
          text
             .replaceAll(allowed, '')

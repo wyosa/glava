@@ -33,7 +33,7 @@ How to run, check and deploy the app: `README.md`.
 - Colors, shadows and the page width are tokens in `app/assets/main.css`, not numbers in the markup.
 - Everything that pops up at a button is `AppPopover`, `AppMenu` or `AppSelect`: they draw the arrow that points at the button.
 - A list that is loading or has failed to load shows `AppLoading` with its retry button, not the words for an empty list.
-- Icons are Tabler. The name of the app is always Cyrillic and lower-case: `глава`.
+- Icons are Tabler. The name of the app is lower-case, `глава` in Russian and `glava` in English: `common.appName`, `AppLogo` and `pwa.ts`.
 - Commits: `type(scope): what is done`, lower-case. The scopes are in `.commitlintrc.yaml`.
 
 ## Words and languages

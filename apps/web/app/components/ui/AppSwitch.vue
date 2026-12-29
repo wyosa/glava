@@ -1,16 +1,20 @@
 <script setup lang="ts">
-defineProps<{ label: string }>()
+defineProps<{ label: string; hint?: string; disabled?: boolean }>()
 const value = defineModel<boolean>({ required: true })
 </script>
 
 <template>
    <label class="flex min-h-11 cursor-pointer items-center justify-between gap-4">
-      {{ label }}
+      <span>
+         {{ label }}
+         <span v-if="hint" class="mt-1 block text-sm font-normal text-muted">{{ hint }}</span>
+      </span>
       <SwitchRoot
          v-model="value"
-         class="flex h-7 w-12 shrink-0 items-center rounded-full bg-current/20 p-0.5 transition-colors data-[state=checked]:bg-primary"
+         :disabled="disabled"
+         class="flex h-5 w-9 shrink-0 items-center rounded-full bg-current/20 p-0.5 transition-colors data-[state=checked]:bg-primary"
       >
-         <SwitchThumb class="size-6 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-5" />
+         <SwitchThumb class="size-4 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-4" />
       </SwitchRoot>
    </label>
 </template>

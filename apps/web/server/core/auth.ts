@@ -12,6 +12,7 @@ import { db } from './db'
 import { env } from './env'
 import { newId } from './id'
 import { accounts, invites, sessions, users, verifications } from './schema'
+import { readSettings } from './settings'
 
 const telegram = env.telegram && {
    ...env.telegram,
@@ -52,9 +53,21 @@ export const isOpenInvite = (code: string) =>
    and(eq(invites.code, code), isNull(invites.usedAt), gt(invites.expiresAt, new Date()))
 
 // One statement checks and spends the invite, so two people cannot use one link.
-function spendInvite(code: string): Role | undefined {
-   return db.update(invites).set({ usedAt: new Date() }).where(isOpenInvite(code)).returning({ role: invites.role }).get()?.role
+function spendInvite(code: string): { role: Role; createdBy: string | null } | undefined {
+   return db
+      .update(invites)
+      .set({ usedAt: new Date() })
+      .where(isOpenInvite(code))
+      .returning({ role: invites.role, createdBy: invites.createdBy })
+      .get()
 }
+
+const isWaiting = (userId: string): boolean =>
+   db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.approved, false)))
+      .get() !== undefined
 
 export const auth = betterAuth({
    baseURL: env.appUrl,
@@ -73,7 +86,12 @@ export const auth = betterAuth({
       accountLinking: { disableImplicitLinking: true, allowDifferentEmails: true, trustedProviders: enabledProviders },
    },
    // The session carries the handle, so the menu knows the address of the person's own page.
-   user: { additionalFields: { handle: { type: 'string', required: false, input: false } } },
+   user: {
+      additionalFields: {
+         handle: { type: 'string', required: false, input: false },
+         approved: { type: 'boolean', required: false, input: false },
+      },
+   },
    databaseHooks: {
       user: {
          create: {
@@ -81,11 +99,28 @@ export const auth = betterAuth({
             // Without one an account appears only where the registration is open, and only as a reader.
             before: async (user) => {
                const code = (await getOAuthState<{ invite?: unknown }>())?.invite
-               const role = typeof code === 'string' ? spendInvite(code) : undefined
-               if (role === undefined && env.inviteOnly) {
+               const invite = typeof code === 'string' ? spendInvite(code) : undefined
+               const { inviteOnly, needsApproval } = readSettings()
+               if (invite === undefined && inviteOnly) {
                   throw new APIError('FORBIDDEN', { code: 'invite_required', message: 'An account needs an invite' })
                }
-               return { data: { ...user, role: role ?? 'user' } }
+               // The server itself invites only the first admin, and there is nobody yet to approve them.
+               const approved = !needsApproval || invite?.createdBy === null
+               return { data: { ...user, role: invite?.role ?? 'user', approved } }
+            },
+         },
+      },
+      session: {
+         create: {
+            // Without a session nothing on the server opens, so no route has to ask about the approval.
+            before: async ({ userId }) => {
+               if (isWaiting(userId)) {
+                  throw new APIError('FORBIDDEN', {
+                     code: 'approval_pending',
+                     message: 'An admin has not approved the account yet',
+                  })
+               }
+               return Promise.resolve()
             },
          },
       },

@@ -19,7 +19,12 @@ const sections = computed(() => [
    { route: 'admin-books' as const, path: '/admin/books', label: t('words.books'), count: books.value?.length },
    { route: 'admin-authors' as const, path: '/admin/authors', label: t('words.authors'), count: authors.value?.length },
    { route: 'admin-genres' as const, path: '/admin/genres', label: t('admin.genresAndSeries') },
-   ...(role.value === 'admin' ? [{ route: 'admin-users' as const, path: '/admin/users', label: t('words.people') }] : []),
+   ...(role.value === 'admin'
+      ? [
+           { route: 'admin-users' as const, path: '/admin/users', label: t('words.people') },
+           { route: 'admin-settings' as const, path: '/admin/settings', label: t('words.settings') },
+        ]
+      : []),
 ])
 useHead({ title: () => sections.value.find(({ path }) => route.path.startsWith(path))?.label ?? t('nav.admin') })
 </script>
