@@ -11,6 +11,7 @@
       "retry": "Try again",
       "close": "Close",
       "clear": "Clear",
+      "clearSearch": "Clear search",
       "loading": "Loading",
       "done": "Done",
       "reset": "Reset",
@@ -103,7 +104,7 @@
       "dark": "Dark"
    },
    "home": {
-      "title": "glava: your own library, always at hand",
+      "title": "glava – your own library, always at hand",
       "results": "Results for “{query}”",
       "checkTitle": "Check the title or search by author",
       "emptySection": "There are no books in this section yet",

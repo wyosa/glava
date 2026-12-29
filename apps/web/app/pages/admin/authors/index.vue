@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { IconMoodEmpty, IconUsers } from '@tabler/icons-vue'
 import AppAvatar from '~/components/ui/AppAvatar.vue'
+import AppButton from '~/components/ui/AppButton.vue'
 import AppEmpty from '~/components/ui/AppEmpty.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
 import AppMore from '~/components/ui/AppMore.vue'
@@ -43,7 +44,9 @@ const { shown, rest, showMore } = useGradually(fitting, { name: 'authors' })
                </NuxtLink>
             </li>
          </ul>
-         <AppEmpty v-else :icon="IconMoodEmpty" :title="t('admin.nobodyFound')" :text="t('admin.checkName')" />
+         <AppEmpty v-else :icon="IconMoodEmpty" :title="t('admin.nobodyFound')" :text="t('admin.checkName')">
+            <AppButton variant="soft" @click="typed = ''">{{ t('common.clearSearch') }}</AppButton>
+         </AppEmpty>
          <AppMore v-bind="rest" @more="showMore()" />
       </template>
    </div>

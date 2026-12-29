@@ -73,7 +73,11 @@ useHead({ title: () => chosen.value ?? t('home.title') })
                :icon="IconMoodEmpty"
                :title="t('common.nothingFound')"
                :text="t('home.checkTitle')"
-            />
+            >
+               <AppButton as-child variant="soft"
+                  ><NuxtLink :to="{ name: 'index' }">{{ t('common.clearSearch') }}</NuxtLink></AppButton
+               >
+            </AppEmpty>
             <AppEmpty
                v-else-if="books.length === 0 && (answered.genre || answered.author)"
                :icon="IconBooks"
