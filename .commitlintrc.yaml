@@ -5,7 +5,8 @@ rules:
    header-max-length: [2, always, 100]
    subject-case: [2, always, lower-case]
    scope-case: [2, always, lower-case]
-   scope-enum: [2, always, [web, asr, deploy, ci, deps, repo]]
+   # Dependabot itself chooses between deps and deps-dev.
+   scope-enum: [2, always, [web, asr, deploy, ci, deps, deps-dev, repo]]
    # Dependabot writes long links in the body.
    body-max-line-length: [0]
    footer-max-line-length: [0]
