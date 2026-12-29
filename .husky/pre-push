@@ -1,1 +1,1 @@
-task ci
+task ci:pushed

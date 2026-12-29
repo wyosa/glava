@@ -143,7 +143,7 @@ tasks:
 
   # what CI and the git hooks run
   ci:
-    desc: ✅ run every check of CI but the image, as the hook does before a push (Docker required)
+    desc: ✅ run every check of CI but the image (Docker required)
     cmds:
       - task: repo:check
       - task: security:check
@@ -159,7 +159,12 @@ tasks:
   ci:staged:
     desc: ✅ check what the staged changes can break, as the hook does before a commit
     cmds:
-      - bash tools/ci/staged.sh
+      - bash tools/ci/changed.sh staged
+
+  ci:pushed:
+    desc: ✅ check what the commits to push can break, as the hook does before a push (Docker required)
+    cmds:
+      - bash tools/ci/changed.sh pushed
 
   ci:image:
     desc: 🐳 build the image, start it and scan it for vulnerabilities and secrets (Docker required)
