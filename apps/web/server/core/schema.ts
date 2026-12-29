@@ -177,7 +177,7 @@ export const files = sqliteTable(
       id: text().primaryKey(),
       bookId: bookId(),
       type: text({ enum: FILE_TYPES }).notNull(),
-      // The name on the disk, inside the folder of books; name is the one the file was uploaded with.
+      // The name in the storage, inside the folder of books; name is the one the file was uploaded with.
       path: text().notNull(),
       name: text().notNull(),
       // What readers see in place of that name when they choose between the texts of a book.

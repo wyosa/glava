@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { existsSync, utimesSync, writeFileSync } from 'node:fs'
-import { imagePath } from '../server/features/files/disk'
-import { sweepPictures } from '../server/features/files/service'
+import { join } from 'node:path'
+import process from 'node:process'
+import { sweepPictures } from '../server/features/files/images'
 import { addBook, register, send } from './client'
 
 const crop = { x: 0.5, y: 0.4, zoom: 2, turns: 1, tilt: -3.5, isMirrored: false }
@@ -54,6 +55,7 @@ test('pictures of other sites and impossible frames are refused', async () => {
 
 test('a picture nobody shows is swept away after a week, and one in use stays', async () => {
    const { cookie } = await register('Уборщик', 'editor')
+   const imagePath = (name: string) => join(process.env.DATA_DIR ?? '', 'images', name)
    const at = (name: string) => `/api/images/${name}`
    const week = 7 * 24 * 60 * 60
    const make = (name: string, age: number) => {
@@ -70,7 +72,7 @@ test('a picture nobody shows is swept away after a week, and one in use stays', 
    const image = { path: at('sweep-cut.mp4'), source: at('sweep-whole.mp4'), crop }
    await send('PUT', '/people/me', { cookie, body: { name: 'Имя', image } })
 
-   sweepPictures()
+   await sweepPictures()
    const isThere = (name: string) => existsSync(imagePath(name))
    expect([...used, 'sweep-new.jpg'].filter((name) => !isThere(name))).toEqual([])
    expect(['sweep-old.jpg', 'sweep-old.mp4'].filter(isThere)).toEqual([])

@@ -297,7 +297,7 @@ tasks:
     cmds:
       - '{{.STEP}} "Pinned versions" bash tools/ci/versions.sh'
       - '{{.STEP}} "Workflows and scripts" bash tools/ci/actions.sh'
-      - 'APP_HOST=check AUTH_SECRET=check {{.STEP}} "Compose file" docker compose --file {{.PROD_DIR}}/compose.yaml config --quiet --no-env-resolution'
+      - 'APP_HOST=check AUTH_SECRET=check S3_ACCESS_KEY=check S3_SECRET_KEY=check {{.STEP}} "Compose file" docker compose --file {{.PROD_DIR}}/compose.yaml config --quiet --no-env-resolution'
 
   repo:hooks:
     desc: 🪝 install the git hooks

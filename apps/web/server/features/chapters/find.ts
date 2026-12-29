@@ -3,7 +3,7 @@ import type { Match, Phrase } from './match'
 import type { Chapter, Job } from './store'
 import { readEpub } from '../../core/epub'
 import { refusal } from '../../core/errors'
-import { bookPath } from '../files/disk'
+import { bookKey, storage } from '../../core/storage'
 import { listFiles } from '../files/service'
 import { checkMatches, searchByMeaning } from './guess'
 import { matchEditions, withAnnouncement } from './match'
@@ -29,7 +29,11 @@ async function readEditions(bookId: string): Promise<Section[][]> {
    if (texts.length === 0) {
       throw refusal(409, 'epubGone')
    }
-   return Promise.all(texts.map(async ({ path }) => (await readEpub(bookPath(path)).catch(() => undefined))?.contents ?? []))
+   return Promise.all(
+      texts.map(async (text) =>
+         storage.withFile(bookKey(text.path), async (path) => (await readEpub(path).catch(() => undefined))?.contents ?? []),
+      ),
+   )
 }
 
 // saveMatches keeps the chapters that comparing the recording with the text has found, which costs nothing, and asks the

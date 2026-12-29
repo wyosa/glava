@@ -5,7 +5,7 @@ import { angleOf, frameOf, matrixOf, shapes } from '../../../shared/crop'
 import { MOVING_SECONDS } from '../../../shared/pictures'
 import { refusal } from '../../core/errors'
 import { newId } from '../../core/id'
-import { imagePath } from './disk'
+import { imageKey, storage } from '../../core/storage'
 
 // The longest side of a whole picture, from which the person cuts a part.
 const SOURCE_SIDE = 1920
@@ -60,7 +60,8 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 // save writes the MP4 and its first frame. A phone writes the place into its videos, so no notes of the file are kept.
 async function save(input: string[], filters: string[], quality: string[]): Promise<string> {
    const id = newId()
-   const [moving, still] = [imagePath(`${id}.mp4`), imagePath(`${id}.jpg`)]
+   const names = [`${id}.mp4`, `${id}.jpg`] as const
+   const [moving, still] = [storage.temporary(names[0]), storage.temporary(names[1])]
    const write = async () => {
       await ffmpeg(
          ...input,
@@ -71,6 +72,8 @@ async function save(input: string[], filters: string[], quality: string[]): Prom
    }
    try {
       await inTurn(write)
+      storage.place(still, imageKey(names[1]))
+      storage.place(moving, imageKey(names[0]))
    } catch (error) {
       rmSync(moving, { force: true })
       rmSync(still, { force: true })

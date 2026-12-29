@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
 import { readdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { zipSync } from 'fflate'
-import { removeUpload, sweepUploads, uploadPath, uploadsFolder } from '../server/features/files/disk'
+import { storage } from '../server/core/storage'
+import { removeUpload } from '../server/features/files/uploads'
 import { addBook, emptyBook, register, send, written } from './client'
 
 const json = async (response: Response) => (await response.json()) as never
@@ -303,7 +304,7 @@ describe('files', () => {
       expect(await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))).toMatchObject({
          files: [{ name: 'a.mp3' }],
       })
-      expect(readdirSync(uploadsFolder)).toEqual([])
+      expect(readdirSync(storage.uploads)).toEqual([])
    })
 
    test('an upload nobody goes on with is swept away after a week', () => {
@@ -312,12 +313,12 @@ describe('files', () => {
          ['old', 8 * day],
          ['new', 6 * day],
       ] as const) {
-         writeFileSync(uploadPath(name), name)
-         utimesSync(uploadPath(name), Date.now() / 1000 - age, Date.now() / 1000 - age)
+         writeFileSync(storage.temporary(name), name)
+         utimesSync(storage.temporary(name), Date.now() / 1000 - age, Date.now() / 1000 - age)
       }
-      sweepUploads()
-      expect(readdirSync(uploadsFolder)).toEqual(['new'])
-      removeUpload(uploadPath('new'))
+      storage.sweepUploads()
+      expect(readdirSync(storage.uploads)).toEqual(['new'])
+      removeUpload(storage.temporary('new'))
    })
 
    test('nobody fills the memory of the server', async () => {

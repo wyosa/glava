@@ -21,3 +21,8 @@ updates:
     directory: /deploy/common/docker
     schedule: { interval: weekly }
     commit-message: { prefix: chore, include: scope }
+
+  - package-ecosystem: docker-compose
+    directory: /deploy/prod
+    schedule: { interval: weekly }
+    commit-message: { prefix: chore, include: scope }

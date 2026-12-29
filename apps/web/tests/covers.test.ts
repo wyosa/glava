@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
-import { saveImage } from '../server/features/files/disk'
+import { saveImage } from '../server/features/files/images'
 import { ratioOf } from '../server/features/files/ratio'
 import { addBook, register, send } from './client'
 

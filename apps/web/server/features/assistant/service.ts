@@ -7,8 +7,9 @@ import { readEpub } from '../../core/epub'
 import { refusal } from '../../core/errors'
 import { ask } from '../../core/openrouter'
 import { readSettings } from '../../core/settings'
+import { bookKey, storage } from '../../core/storage'
 import { listGenres } from '../catalog/service'
-import { bookPath, saveImage } from '../files/disk'
+import { saveImage } from '../files/images'
 import { listFiles } from '../files/service'
 import { soundInput } from '../files/sound'
 
@@ -72,15 +73,16 @@ const withoutDashes = (text: string) =>
       .replace(/\s*[—–]\s*/g, ', ')
       .trim()
 
+const readTags = async (path: string): Promise<unknown> =>
+   Bun.$`ffprobe -v error -show_entries format_tags -of json ${soundInput(path)}`.json().catch(() => null)
+
 async function readFiles(bookId: string) {
    const files = listFiles(bookId)
    const [text] = files.filter(({ type }) => type === 'epub')
    const [audio] = files.filter(({ type }) => type === 'audio')
    // The reader opens files this cannot read; the names and the tags are left then.
-   const epub = text && (await readEpub(bookPath(text.path)).catch(() => undefined))
-   const tags: unknown =
-      audio &&
-      (await Bun.$`ffprobe -v error -show_entries format_tags -of json ${soundInput(audio.path)}`.json().catch(() => null))
+   const epub = text && (await storage.withFile(bookKey(text.path), async (path) => readEpub(path).catch(() => undefined)))
+   const tags = audio && (await storage.withFile(bookKey(audio.path), readTags))
    return { names: files.map(({ name }) => name), epub, tags }
 }
 

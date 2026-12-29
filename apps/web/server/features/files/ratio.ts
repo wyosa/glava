@@ -1,24 +1,9 @@
 import { Buffer } from 'node:buffer'
-import { closeSync, openSync, readSync } from 'node:fs'
 import { basename } from 'node:path'
-import { imagePath } from './disk'
+import { imageKey, storage } from '../../core/storage'
 
 // The size stands after the colour profile and the notes of a camera, and those take no more than this.
 const HEAD = 256 * 1024
-
-function readHead(path: string): Buffer | undefined {
-   try {
-      const file = openSync(path, 'r')
-      try {
-         const head = Buffer.alloc(HEAD)
-         return head.subarray(0, readSync(file, head, 0, HEAD, 0))
-      } finally {
-         closeSync(file)
-      }
-   } catch {
-      return undefined
-   }
-}
 
 type Size = [width: number, height: number]
 
@@ -64,19 +49,23 @@ function sizeOf(head: Buffer): Size | undefined {
 
 // Every picture has a name of its own and never changes under it, so its file is read once.
 const known = new Map<string, number | null>()
+// How many pictures are read at once.
+const AT_ONCE = 16
+
+async function learnRatio(address: string): Promise<void> {
+   const head = known.has(address) ? undefined : await storage.head(imageKey(basename(address)), HEAD)
+   if (head !== undefined) {
+      const [width, height] = sizeOf(Buffer.from(head)) ?? [0, 0]
+      known.set(address, width === 0 || height === 0 ? null : Math.round((width / height) * 10_000) / 10_000)
+   }
+}
+
+// learnRatios reads the covers before somebody asks for them: at the start of the server all there are, later every new one.
+export async function learnRatios(addresses: string[]): Promise<void> {
+   for (let i = 0; i < addresses.length; i += AT_ONCE) {
+      await Promise.all(addresses.slice(i, i + AT_ONCE).map(learnRatio))
+   }
+}
 
 // ratioOf tells the width of a picture by its height, so that a page keeps the right place for it before it loads.
-export function ratioOf(address: string): number | null {
-   const old = known.get(address)
-   if (old !== undefined) {
-      return old
-   }
-   const head = readHead(imagePath(basename(address)))
-   if (head === undefined) {
-      return null
-   }
-   const [width, height] = sizeOf(head) ?? [0, 0]
-   const ratio = width === 0 || height === 0 ? null : Math.round((width / height) * 10_000) / 10_000
-   known.set(address, ratio)
-   return ratio
-}
+export const ratioOf = (address: string): number | null => known.get(address) ?? null

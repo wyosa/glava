@@ -20,17 +20,26 @@ export function listFiles(bookId: string, type?: FileType) {
       .all()
 }
 
+export function listCovers(): string[] {
+   return db
+      .select({ address: books.cover })
+      .from(books)
+      .all()
+      .flatMap(({ address }) => address ?? [])
+}
+
 // listPictures names the address of every picture that somebody sees or may still cut anew.
 export function listPictures(): string[] {
    const { image, banner, imageEdit, bannerEdit } = users
    const people = db.select({ image, banner, imageEdit, bannerEdit }).from(users).all()
+   const photos = db.select({ address: authors.photo }).from(authors).all()
    return [
-      ...db.select({ address: books.cover }).from(books).all(),
-      ...db.select({ address: authors.photo }).from(authors).all(),
-      ...people.flatMap((person) =>
-         [person.image, person.banner, person.imageEdit?.source, person.bannerEdit?.source].map((address) => ({ address })),
-      ),
-   ].flatMap(({ address }) => address ?? [])
+      ...listCovers(),
+      ...[
+         ...photos.map(({ address }) => address),
+         ...people.flatMap((person) => [person.image, person.banner, person.imageEdit?.source, person.bannerEdit?.source]),
+      ].flatMap((address) => address ?? []),
+   ]
 }
 
 export function insertFile(file: typeof files.$inferInsert): void {

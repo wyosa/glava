@@ -1,11 +1,10 @@
 import type { FileType } from '../../../shared/books'
 import type { Reason } from '../../../shared/refusals'
-import { renameSync } from 'node:fs'
 import { readEpub } from '../../core/epub'
 import { newId } from '../../core/id'
-import { bookPath, removeBookFile, removeUpload, sweepImages } from './disk'
+import { bookKey, storage } from '../../core/storage'
 import { soundInput } from './sound'
-import { deleteFileRow, insertFile, listFiles, listPictures, setFileOrder } from './store'
+import { deleteFileRow, insertFile, listFiles, setFileOrder } from './store'
 
 export { firstText, hasBook, listFiles } from './store'
 
@@ -15,9 +14,9 @@ const byName = new Intl.Collator('ru', { numeric: true })
 export const refuseUpload = (code: Reason['code']) =>
    Object.assign(new Error(code), { status_code: 400, body: JSON.stringify({ code } satisfies Reason) })
 
-async function readDuration(name: string): Promise<number> {
+async function readDuration(path: string): Promise<number> {
    const wanted = ['-show_entries', 'format=duration', '-of', 'csv=p=0']
-   const seconds = await Bun.$`ffprobe -v error ${wanted} ${soundInput(name)}`.text().catch(() => '')
+   const seconds = await Bun.$`ffprobe -v error ${wanted} ${soundInput(path)}`.text().catch(() => '')
    const duration = Math.round(Number.parseFloat(seconds) * 1000)
    if (!(duration > 0)) {
       throw refuseUpload('fileDamaged')
@@ -31,29 +30,29 @@ async function countPages(path: string): Promise<number | null> {
    return epub !== undefined && epub.pages > 0 ? epub.pages : null
 }
 
-export async function addFile(upload: {
+interface Upload {
    path: string
    bookId: string
    type: FileType
    name: string
    size: number
-}): Promise<void> {
-   const { bookId, type, name, size } = upload
+}
+
+export async function addFile({ path: upload, bookId, type, name, size }: Upload): Promise<void> {
    // When the answer to the last part is lost, the browser sends the whole file once more.
    if (listFiles(bookId, type).some((file) => file.name === name && file.size === size)) {
-      removeUpload(upload.path)
       return
    }
    const id = newId()
    const path = `${id}.${name.split('.').pop()?.toLowerCase()}`
-   renameSync(upload.path, bookPath(path))
-
+   const durationMs = type === 'audio' ? await readDuration(upload) : 0
+   const pages = type === 'epub' ? await countPages(upload) : null
+   storage.place(upload, bookKey(path))
    try {
-      const durationMs = type === 'audio' ? await readDuration(path) : 0
-      const pages = type === 'epub' ? await countPages(bookPath(path)) : null
       insertFile({ id, bookId, type, path, name, size, durationMs, pages })
    } catch (error) {
-      removeBookFile(path)
+      // Somebody has deleted the book meanwhile.
+      storage.remove(bookKey(path))
       throw error
    }
    // «Часть 2» goes before «Часть 10», whatever finished uploading first.
@@ -66,12 +65,7 @@ export async function addFile(upload: {
 
 export function deleteFile(file: { id: string; path: string }): void {
    deleteFileRow(file.id)
-   removeBookFile(file.path)
-}
-
-// Every change of a cover or an avatar leaves the old picture behind, and so does a form nobody saves.
-export function sweepPictures(): void {
-   sweepImages(new Set(listPictures()))
+   storage.remove(bookKey(file.path))
 }
 
 export function deleteBookFiles(bookId: string): void {

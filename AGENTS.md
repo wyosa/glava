@@ -15,7 +15,7 @@ How to run, check and deploy the app: `README.md`.
 | Pages and the frames around them | `app/pages`, `app/layouts` |
 | Words of the interface | `app/locales` |
 | Shared by the app and the server | `shared` |
-| Database, sign-in, rights, errors | `server/core` |
+| Database, storage of files, sign-in, rights, errors | `server/core` |
 | A feature of the server | `server/features/<feature>`: `routes.ts` (HTTP), `service.ts` (logic), `store.ts` (SQL) |
 | Background jobs | `server/worker.ts`, a process of its own |
 | Migrations | `server/migrations`: only `task db:generate -- name`, never edit a finished one |
@@ -52,7 +52,8 @@ How to run, check and deploy the app: `README.md`.
 - A refusal is `refusal(status, 'code', values?)`, the codes are in `shared/refusals.ts`. The app shows it with `useAction` and `AppRefusal`.
 - A request body is up to 10 MB; only `/api/uploads` and `/api/moving` take more. The limit is in `server/app.ts`.
 - A new page or folder at the root of the site needs its word in `shared/handles.ts`, or a person could take it as a short link.
-- Tell the type of a foreign file by its first bytes, never by letting ffmpeg open it: ffmpeg opens playlists too, and those read files of the server. A recording goes to it only through `soundInput`. Filters must work in ffmpeg 7.1 from Docker and in the current one from Homebrew.
+- Tell the type of a foreign file by its first bytes, never by letting ffmpeg open it: ffmpeg opens playlists too, and those read files of the server. A recording goes to it only through `storage.withFile` and `soundInput`. Filters must work in ffmpeg 7.1 from Docker and in the current one from Homebrew.
+- Only `server/core/storage.ts` knows where a file lies, on the disk or in S3. Write to `storage.temporary` and hand the file over with `storage.place`, read through `storage.open`, and take `storage.withFile` for a program that needs a path. A path kept for later leads nowhere once the file has moved.
 - An EPUB is foreign code. `server/plugins/content-policy.ts` forbids its scripts; add every new external address there.
 - The answer of a model is a draft: a person checks and saves it.
 - Check new thresholds in `server/features/chapters` on a real recording, not only with tests.

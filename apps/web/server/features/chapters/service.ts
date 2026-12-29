@@ -3,7 +3,7 @@ import type { Chapter } from './store'
 import { readEpub } from '../../core/epub'
 import { readReason, refusal } from '../../core/errors'
 import { needModel } from '../../core/openrouter'
-import { bookPath } from '../files/disk'
+import { bookKey, storage } from '../../core/storage'
 import { listFiles } from '../files/service'
 import { linkPhrases } from './link'
 import {
@@ -82,7 +82,10 @@ export function saveChapters(bookId: string, chapters: Chapter[], publish: boole
 export async function linkText({ bookId, textId }: { bookId: string; textId: string }): Promise<void> {
    const text = listFiles(bookId, 'epub').find(({ id }) => id === textId)
    if (text !== undefined) {
-      const texts = (await readEpub(bookPath(text.path)).catch(() => undefined))?.texts ?? []
+      const texts = await storage.withFile(
+         bookKey(text.path),
+         async (path) => (await readEpub(path).catch(() => undefined))?.texts ?? [],
+      )
       const phrases = listPhrases(bookId)
       const places = linkPhrases(texts, phrases)
       saveLinks(

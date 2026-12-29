@@ -1,0 +1,13 @@
+# The storage of the files, one node beside the site. Its keys and its bucket come from compose.yaml.
+metadata_dir = "/data/garage/meta"
+data_dir = "/data/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+
+# There are no other nodes to talk to, so nobody outside of the container has to reach this.
+rpc_bind_addr = "127.0.0.1:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "0.0.0.0:3900"

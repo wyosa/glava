@@ -17,9 +17,16 @@ services:
     environment:
       APP_URL: https://${APP_HOST:?}
       AUTH_SECRET: ${AUTH_SECRET:?}
+      S3_ENDPOINT: http://garage:3900
+      S3_BUCKET: glava
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?}
     volumes:
       - data:/data
     networks: [default, proxy]
+    depends_on:
+      garage:
+        condition: service_healthy
 
   # Finds chapters in audio. It gives the processor up to the site: people listen while it works for hours.
   worker:
@@ -34,8 +41,36 @@ services:
         condition: service_healthy
     networks: [default]
 
+  # Keeps the recordings, the texts and the pictures in a folder of the same volume. Only the site reaches it.
+  garage:
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+    container_name: glava-garage
+    command: [/garage, server, --single-node, --default-bucket]
+    restart: unless-stopped
+    # The owner of the volume in web.Dockerfile.
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      GARAGE_RPC_SECRET: ${S3_SECRET_KEY:?}
+      GARAGE_DEFAULT_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      GARAGE_DEFAULT_SECRET_KEY: ${S3_SECRET_KEY:?}
+      GARAGE_DEFAULT_BUCKET: glava
+      RUST_LOG: garage=warn
+    volumes:
+      - data:/data
+      - ./garage.toml:/etc/garage.toml:ro
+    networks: [default]
+    healthcheck:
+      test: [CMD, /garage, bucket, info, glava]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 1s
+
 volumes:
-  # The database and the files of the books: back this one up.
+  # The database and the storage of the files: back this one up.
   data:
 
 networks:
