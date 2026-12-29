@@ -7,97 +7,50 @@
 /____/
 ```
 
-Домашняя библиотека для себя и друзей: читать, слушать и трекать книги. Работает в браузере и ставится на экран телефона как приложение.
+Домашняя библиотека для себя и друзей: читать, слушать и трекать книги.
 
-- Читалка EPUB со своими шрифтами, темами, поиском и сносками.
-- Плеер аудиокниг, один на все устройства: начали на компьютере, продолжили с телефона.
-- Одно место в книге для чтения и для слушания.
-- Книги можно сохранить на устройство и открыть без интернета.
-- Главы в аудиокниге находятся сами: речь распознаётся на вашем сервере и сверяется с текстом книги.
-- Новые люди приходят только по приглашению.
+### Что нужно
 
-## Что нужно
+- [Bun](https://bun.sh) 1.4.2, [Task](https://taskfile.dev/docs/installation), `ffmpeg`
+- Docker — для `task ci` и сервера
+- [Rust](https://rustup.rs) — для поиска глав в аудио
 
-- [Bun](https://bun.sh) 1.4.2, [Task](https://taskfile.dev/docs/installation) и `ffmpeg`
-- [Docker](https://docs.docker.com/get-started/get-docker/) — для проверок перед отправкой кода и для сервера
-- [Rust](https://rustup.rs) — только чтобы искать главы в аудио
-
-## Разработка
+### Разработка
 
 ```sh
-task setup   # зависимости и хуки Git
-task dev     # http://localhost:3100
-```
+task setup       # зависимости и хуки Git
+task dev         # http://localhost:3100, ссылка для админа — в консоли
 
-При первом запуске в консоли появится ссылка для регистрации админа. Ключи не нужны: в разработке есть «Локальный вход», он спросит только имя. База и файлы лежат в `data/`.
-
-Поиску глав нужны ещё распознавание речи и ключ OpenRouter в `deploy/dev/.env`, образец лежит рядом. У самой книги должен быть EPUB, в любом издании или переводе:
-
-```sh
+# Поиск глав: нужен OPENROUTER_API_KEY в deploy/dev/.env
 task setup:asr   # один раз
-task worker      # во втором терминале рядом с task dev
+task worker      # рядом с task dev
 ```
 
-Чтобы открыть с телефона в той же сети, впишите адрес компьютера в `APP_URL` в `deploy/dev/.env`. На экран «Домой» приложение ставится только с сервера: для этого нужен HTTPS.
-
-## Команды
-
-`task` без слов покажет все. Чаще всего нужны эти:
-
-| Команда | Что делает |
-| --- | --- |
-| `task stop` | останавливает всё, что запущено из этой папки |
-| `task format` | приводит код в порядок |
-| `task check` | проверяет формат, линтер, слои, лишний код, типы и тесты |
-| `task ci` | проверяет всё то же, что GitHub, кроме образа |
-| `task ci:image` | собирает образ, запускает его и ищет в нём уязвимости |
-| `task db:generate -- имя` | пишет миграцию после правки `server/core/schema.ts` |
-
-Перед коммитом хук проверяет то, что в него попало, перед отправкой — всё через `task ci`. Сообщения коммитов пишутся по [Conventional Commits](https://www.conventionalcommits.org), например `feat(web): add sleep timer`.
-
-## Ключи
-
-Вход работает через те сервисы, для которых заданы ключи. Нужен хотя бы один.
-
-| Сервис | Где взять | Адрес возврата |
-| --- | --- | --- |
-| Google | [Google Cloud](https://console.cloud.google.com/apis/credentials) → Create credentials → OAuth client ID → Web application | `https://ДОМЕН/api/auth/callback/google` |
-| GitHub | [Developer settings](https://github.com/settings/developers) → OAuth Apps → New OAuth App | `https://ДОМЕН/api/auth/callback/github` |
-| Telegram | [@BotFather](https://t.me/BotFather) → ваш бот → Bot Settings → Login Widget | `https://ДОМЕН/api/auth/callback/telegram` |
-
-Чтобы проверить настоящий вход на своём компьютере, добавьте в то же приложение второй адрес возврата, `http://localhost:3100/api/auth/callback/…`, и впишите ключи в `deploy/dev/.env`.
-
-Заполнение карточек и поиск глав идут через [OpenRouter](https://openrouter.ai/keys). Без его ключа работает всё остальное.
-
-## Сервер
-
-Нужны Docker, Task, домен, который указывает на сервер, и Caddy в контейнере с внешней сетью `proxy`: он принимает HTTPS и передаёт запросы «главе».
+### Сервер
 
 ```sh
-cp deploy/prod/.env.example deploy/prod/.env   # домен, секрет и ключи
-task prod:up
-task prod:logs -- web                          # ссылка для регистрации админа
+# Нужен Caddy в Docker-сети proxy, сайт для него — в deploy/prod/Caddyfile
+cp deploy/prod/.env.example deploy/prod/.env   # заполните
+task prod:up                                   # запуск и обновление после git pull
+task prod:logs -- web                          # здесь ссылка для админа
 ```
 
-Затем добавьте сайт из `deploy/prod/Caddyfile` в `Caddyfile` сервера и перезапустите Caddy.
+### Команды
 
 | Команда | Что делает |
 | --- | --- |
-| `task prod:up` | запускает сайт, а после `git pull` обновляет: прерванные задачи продолжатся сами |
-| `task prod:down` | останавливает, книги и база остаются |
-| `task prod:ps`, `task prod:logs` | показывают, что запущено и что пишется в журнал |
-| `task prod:backup` | складывает базу и файлы книг в `deploy/prod/backups`, сайт на это время останавливается |
-| `task prod:restore -- backups/имя.tar` | возвращает копию на место того, что есть сейчас |
+| `task` | Показать все команды |
+| `task stop` | Остановить `dev` и `worker` |
+| `task check` · `task ci` | Проверить код · всё, что проверяет GitHub, кроме образа |
+| `task db:generate -- имя` | Создать миграцию |
+| `task prod:backup` | Сохранить базу и книги в `deploy/prod/backups` |
+| `task prod:restore -- backups/имя.tar` | Восстановить копию вместо текущих данных |
 
-Копии лежат на том же сервере, поэтому забирайте их и в другое место.
-
-## Где что лежит
+### Где что лежит
 
 ```text
-apps/web/     приложение: Nuxt и Hono, база SQLite, фоновые задачи
-apps/asr/     распознавание речи: программа на Rust вокруг tinyasr
-deploy/       образ, настройки для разработки и для сервера
-tools/ci/     скрипты проверок
+apps/web/    Nuxt и Hono, SQLite, фоновые задачи
+apps/asr/    Распознавание речи на Rust, GPL-3.0
+deploy/      Образ, настройки разработки и сервера
+tools/ci/    Скрипты проверок
 ```
-
-`apps/asr` построен на [tinyasr](https://github.com/dkaraush/tinyasr) и распространяется, как и он, по [GPL-3.0](apps/asr/LICENSE).
