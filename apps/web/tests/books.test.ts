@@ -243,6 +243,27 @@ test('the books of a series stand by their numbers, and the ones without a numbe
    expect((await read(second)).seriesNumber).toBe(2)
 })
 
+describe('genres and series by themselves', () => {
+   test.each(['genres', 'series'])('%s are made without a book, and one name only once', async (kind) => {
+      const list = async (): Promise<{ id: string; name: string; books: number }[]> =>
+         json(await send('GET', `/${kind}`, { cookie: editor.cookie }))
+      const make = async (name: string) => send('POST', `/${kind}`, { cookie: editor.cookie, body: { name } })
+      const { id }: { id: string } = await json(await make('  Тёмное фэнтези '))
+      expect((await list()).find((row) => row.id === id)).toEqual({ id, name: 'Тёмное фэнтези', books: 0 })
+
+      const again = await make('темное ФЭНТЕЗИ')
+      expect(again.status).toBe(409)
+      const reason: object = await json(again)
+      expect(reason).toEqual({ code: 'nameTaken', values: { name: 'Тёмное фэнтези' } })
+      expect((await make('   ')).status).toBe(400)
+
+      // A book that names it takes the row that is there.
+      const own = kind === 'genres' ? { genres: ['тёмное фэнтези'] } : { series: 'тёмное фэнтези' }
+      await addBook(editor.cookie, { ...input(`Том для ${kind}`, 'Автор'), ...own })
+      expect((await list()).filter(({ name }) => name === 'Тёмное фэнтези')).toEqual([{ id, name: 'Тёмное фэнтези', books: 1 }])
+   })
+})
+
 describe('rights', () => {
    test('a reader changes no books and a guest sees none', async () => {
       const id = await addBy('Закрытая', 'Автор')
@@ -251,6 +272,10 @@ describe('rights', () => {
       expect((await send('PUT', `/books/${id}`, { cookie: reader.cookie, body })).status).toBe(403)
       expect((await send('DELETE', `/books/${id}`, { cookie: reader.cookie })).status).toBe(403)
       expect(await upload(reader.cookie, id, 'a.mp3', new Uint8Array(10))).toBe(403)
+      for (const kind of ['genres', 'series']) {
+         expect((await send('POST', `/${kind}`, { cookie: reader.cookie, body: { name: 'Моё' } })).status).toBe(403)
+         expect((await send('POST', `/${kind}`, { body: { name: 'Моё' } })).status).toBe(401)
+      }
       for (const path of ['/books', `/books/${id}`, '/genres', '/authors', '/my/books', '/files/any']) {
          expect((await send('GET', path)).status).toBe(401)
       }

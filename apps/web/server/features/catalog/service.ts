@@ -2,11 +2,12 @@ import type { Holding } from '../../../shared/books'
 import type { CardPart, Cut } from './cards'
 import { and, eq, ne, sql } from 'drizzle-orm'
 import { plain } from '../../../shared/books'
-import { found } from '../../core/errors'
+import { found, refusal } from '../../core/errors'
 import { books } from '../../core/schema'
 import { readProgress } from '../library/service'
 import { byAuthor, findCards, holds, inGenre, listCards, listSeriesCards, writtenBy } from './cards'
 import {
+   addNamed,
    countRatings,
    findAuthor,
    findBook,
@@ -86,4 +87,13 @@ export function readSeries(userId: string, id: string, cut: Cut) {
 
 export function readAuthor(userId: string, id: string, cut: Cut) {
    return { ...found(findAuthor(id)), ...listCards(userId, byAuthor(id), cut) }
+}
+
+// A book takes a known name for the same one, so a second row with it would never get a book.
+export function createNamed(kind: 'genres' | 'series', name: string): { id: string } {
+   const added = addNamed(kind, name)
+   if ('taken' in added) {
+      throw refusal(409, 'nameTaken', { name: added.taken })
+   }
+   return added
 }

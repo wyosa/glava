@@ -23,6 +23,7 @@ type RefusalCode =
    | 'movingTooBig'
    | 'movingTooHard'
    | 'movingUnreadable'
+   | 'nameTaken'
    | 'notAllowed'
    | 'notFound'
    | 'pictureUnfit'

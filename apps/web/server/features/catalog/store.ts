@@ -99,20 +99,25 @@ function indexBook(tx: Transaction, bookId: string): void {
    tx.run(sql`insert into books_fts (book_id, words) values (${bookId}, ${words})`)
 }
 
-// The form names authors, genres and the series; a name nobody has yet becomes a new row.
-function idByName(tx: Transaction, table: typeof authors | typeof genres | typeof series, name: string): string {
-   const known = tx
+type NameTable = typeof authors | typeof genres | typeof series
+
+function findByName(tx: Transaction, table: NameTable, name: string) {
+   return tx
       .select({ id: table.id, name: table.name })
       .from(table)
       .all()
       .find((row) => plain(row.name) === plain(name))
-   if (known !== undefined) {
-      return known.id
-   }
+}
+
+function insertName(tx: Transaction, table: NameTable, name: string): string {
    const id = newId()
    tx.insert(table).values({ id, name: name.trim() }).run()
    return id
 }
+
+// The form names authors, genres and the series; a name nobody has yet becomes a new row.
+const idByName = (tx: Transaction, table: NameTable, name: string): string =>
+   findByName(tx, table, name)?.id ?? insertName(tx, table, name)
 
 export function saveBook(id: string, input: BookInput): void {
    db.transaction((tx) => {
@@ -210,6 +215,14 @@ export function listSeries() {
 }
 
 const named = { genres, series }
+
+// addNamed gives the id of the new row, or the name that is there already.
+export function addNamed(kind: keyof typeof named, name: string): { id: string } | { taken: string } {
+   return db.transaction((tx) => {
+      const known = findByName(tx, named[kind], name)
+      return known === undefined ? { id: insertName(tx, named[kind], name) } : { taken: known.name }
+   }, AT_ONCE)
+}
 
 // The search knows a book by its series too, and not by its genres.
 function changeNamed(kind: keyof typeof named, id: string, change: (tx: Transaction) => void): void {

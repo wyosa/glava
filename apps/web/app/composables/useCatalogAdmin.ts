@@ -60,6 +60,10 @@ export type NamedKind = 'genres' | 'series'
 
 export function useNamedEditing(kind: NamedKind) {
    const onSettled = useRefreshBooks()
+   const { mutateAsync: create } = useMutation({
+      mutation: async (name: string) => parseResponse(api[':kind{genres|series}'].$post({ param: { kind }, json: { name } })),
+      onSettled,
+   })
    const { mutateAsync: rename } = useMutation({
       mutation: async ({ id, name }: { id: string; name: string }) =>
          parseResponse(api[':kind{genres|series}'][':id'].$put({ param: { kind, id }, json: { name } })),
@@ -69,5 +73,5 @@ export function useNamedEditing(kind: NamedKind) {
       mutation: async (id: string) => parseResponse(api[':kind{genres|series}'][':id'].$delete({ param: { kind, id } })),
       onSettled,
    })
-   return { rename, remove }
+   return { create, rename, remove }
 }

@@ -20,18 +20,22 @@ const { typed } = useFind()
          <NamedRows
             kind="genres"
             :title="t('words.genres')"
+            :new-label="t('bookForm.newGenre')"
             :rows="genres"
             :load-error="genresError"
             :search="typed"
             @retry="refetchGenres()"
+            @created="typed = ''"
          />
          <NamedRows
             kind="series"
             :title="t('words.allSeries')"
+            :new-label="t('bookForm.newSeries')"
             :rows="series"
             :load-error="seriesError"
             :search="typed"
             @retry="refetchSeries()"
+            @created="typed = ''"
          />
       </div>
    </div>

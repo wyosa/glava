@@ -404,6 +404,7 @@
       "handleShape": "Use Latin letters, digits and single hyphens between them. Start with a letter",
       "handleReserved": "The app needs this link itself. Choose another one",
       "handleTaken": "This link is already taken. Choose another one",
+      "nameTaken": "“{name}” is already in the list",
       "modelKeyMissing": "The OpenRouter key is not set on the server",
       "modelSilent": "OpenRouter does not answer. Try again",
       "modelRefused": "OpenRouter did not answer ({status})",
@@ -432,7 +433,7 @@
       "noAuthorsText": "They appear on their own when you add them to a book",
       "nobodyFound": "Nobody found",
       "checkName": "Check the name",
-      "noNames": "Nothing here yet. New names appear when you add them to a book",
+      "noNames": "Nothing here yet. Add a name here or in a book",
       "nameOf": "Name: {name}",
       "deleteNamed": "Delete “{name}”?",
       "booksStay": "The books themselves will stay"

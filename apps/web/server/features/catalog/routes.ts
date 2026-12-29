@@ -10,7 +10,7 @@ import { newId } from '../../core/id'
 import { part } from '../../core/parts'
 import { imageAddress } from '../../core/pictures'
 import { deleteBookFiles } from '../files/service'
-import { browseCards, countHoldings, readAuthor, readBook, readSeries } from './service'
+import { browseCards, countHoldings, createNamed, readAuthor, readBook, readSeries } from './service'
 import {
    deleteAuthor,
    deleteBook,
@@ -95,6 +95,9 @@ export const catalog = new Hono<SignedIn>()
    .get('/series', staff, (c) => c.json(listSeries()))
    .get('/series/:id', allow(), zValidator('query', part), (c) =>
       c.json(readSeries(c.get('user').id, c.req.param('id'), c.req.valid('query'))),
+   )
+   .post('/:kind{genres|series}', staff, zValidator('json', z.object({ name })), (c) =>
+      c.json(createNamed(c.req.param('kind') as 'genres' | 'series', c.req.valid('json').name)),
    )
    .put('/:kind{genres|series}/:id', staff, zValidator('json', z.object({ name })), (c) => {
       renameNamed(c.req.param('kind') as 'genres' | 'series', c.req.param('id'), c.req.valid('json').name)
