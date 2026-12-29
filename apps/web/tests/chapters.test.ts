@@ -111,8 +111,7 @@ test('a failed search goes on from where it stopped and repeats no chapter', asy
    expect(takeJob()).toBeUndefined()
 
    failsAt = 1
-   expect(findChapters(job())).rejects.toThrow('modelRefused')
-   await Bun.sleep(20)
+   expect(await findChapters(job()).catch((error: Error) => error.message)).toBe('modelRefused')
    expect(job().cursor).toBe(5000)
    // A stop of the server leaves the job «running»; the next start takes it again.
    requeueInterrupted()

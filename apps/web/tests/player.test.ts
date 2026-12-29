@@ -119,12 +119,14 @@ describe('the sound of one person', () => {
    test('moves to another device at the second it has reached', async () => {
       const phone = await device('phone')
       const laptop = await device('laptop')
+      const start = Date.now()
       await phone.say({ claims: true, ms: 60_000, speed: 2 })
       await Bun.sleep(300)
 
       const moved = await laptop.say({ claims: true, continues: true, ms: 5000, speed: 2 })
       expect(moved?.device?.id).toBe('laptop')
-      expect(moved?.ms).toBeWithin(60_550, 60_900)
+      // A busy machine takes longer, and the sound goes on meanwhile.
+      expect(moved?.ms).toBeWithin(60_550, 60_001 + 2 * (Date.now() - start))
       await until(() => phone.last('playback')?.playback?.device?.id === 'laptop')
 
       // The phone has not heard yet and speaks on: its word counts for nothing.
