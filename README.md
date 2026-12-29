@@ -7,7 +7,7 @@
 /____/
 ```
 
-A home library for you and your friends: read, listen to and track books. In English and Russian.
+A home library for you and your friends: read, listen to and track books.
 
 ### What you need
 
