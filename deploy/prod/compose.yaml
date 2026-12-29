@@ -10,7 +10,10 @@ services:
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    env_file: .env
+    # Not required only for the check of this file in CI: task prod:up does not start without it.
+    env_file:
+      - path: .env
+        required: false
     environment:
       APP_URL: https://${APP_HOST:?}
       AUTH_SECRET: ${AUTH_SECRET:?}
