@@ -37,6 +37,7 @@ case "${1:-}" in
       ;;
    config)
       docker run --rm "${mounts[@]}" "${cache[@]}" "$trivy" config "${strict[@]}" deploy
+      echo 'nothing high or critical'
       ;;
    image)
       # The image comes on stdin, so the scanner gets neither a registry nor the Docker socket.
@@ -44,6 +45,7 @@ case "${1:-}" in
       docker save "${2:?image}" | docker run --rm --interactive "${cache[@]}" --entrypoint sh "$trivy" -c \
          'cat > /tmp/image.tar && trivy image --ignore-unfixed --scanners vuln,secret --input /tmp/image.tar "$@"' \
          sh "${strict[@]}"
+      echo 'nothing high or critical'
       ;;
    *)
       echo "usage: $0 secrets|deps|config|image <name>" >&2

@@ -19,6 +19,10 @@ export function isNamed({ title, authors }: NamedBook): boolean {
 export const FILE_TYPES = ['epub', 'audio'] as const
 export type FileType = (typeof FILE_TYPES)[number]
 
+// What an editor looks for among the books: those with a text, with a recording or with nothing yet.
+export const HOLDINGS = ['text', 'audio', 'none'] as const
+export type Holding = (typeof HOLDINGS)[number]
+
 export const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'm4b', 'aac']
 
 export function fileTypeOf(name: string): FileType | undefined {

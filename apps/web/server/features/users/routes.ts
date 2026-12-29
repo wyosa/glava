@@ -1,10 +1,12 @@
 import type { SignedIn } from '../../core/access'
+import type { Cut } from '../catalog/service'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { ROLES } from '../../../shared/roles'
 import { allow } from '../../core/access'
 import { found } from '../../core/errors'
+import { part } from '../../core/parts'
 import { cropFields, imageAddress } from '../../core/pictures'
 import { changeSettings, readSettings } from '../../core/settings'
 import { listPersonalCards } from '../catalog/service'
@@ -51,6 +53,27 @@ const profile = z.object({
    handle: z.string().max(200).nullable().optional(),
 })
 
+// The shelves of a person the whole internet sees. What they read now stays with them.
+const OPEN_SHELVES = ['done', 'want'] as const
+
+// The whole internet sees it, so it holds nothing but this.
+function openShelf(personId: string, status: (typeof OPEN_SHELVES)[number], cut: Cut) {
+   const { books, ...rest } = listPersonalCards(personId, status, cut)
+   return {
+      books: books.map(({ id, title, cover, coverRatio, authors, year, ownRating }) => ({
+         id,
+         title,
+         cover,
+         coverRatio,
+         authors,
+         year,
+         ownRating,
+         status,
+      })),
+      ...rest,
+   }
+}
+
 export const people = new Hono<SignedIn>()
    .put('/me', allow(), zValidator('json', profile), (c) => {
       changePerson(c.get('user').id, c.req.valid('json'))
@@ -61,22 +84,19 @@ export const people = new Hono<SignedIn>()
       found(approvePerson(c.req.param('id')))
       return c.json({})
    })
-   // The public page, by the id of the person or by their handle.
-   // The whole internet sees it, so it holds nothing but this.
+   // The public page, by the id of the person or by their handle, with the first books of every shelf.
    .get('/:address', (c) => {
       const person = found(findPerson(c.req.param('address')))
-      const books = listPersonalCards(person.id).map(({ id, title, cover, authors, year, ownRating, status }) => ({
-         id,
-         title,
-         cover,
-         authors,
-         year,
-         ownRating,
-         status,
-      }))
-      return c.json({
-         ...person,
-         done: books.filter(({ status }) => status === 'done'),
-         want: books.filter(({ status }) => status === 'want'),
-      })
+      const done = openShelf(person.id, 'done', { from: 0 })
+      const want = openShelf(person.id, 'want', { from: 0 })
+      return c.json({ ...person, done: done.books, want: want.books, totals: { done: done.total, want: want.total } })
    })
+   .get(
+      '/:address/shelves/:status',
+      zValidator('param', z.object({ address: z.string(), status: z.enum(OPEN_SHELVES) })),
+      zValidator('query', part),
+      (c) => {
+         const { address, status } = c.req.valid('param')
+         return c.json(openShelf(found(findPerson(address)).id, status, c.req.valid('query')))
+      },
+   )

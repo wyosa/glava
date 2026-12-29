@@ -25,10 +25,11 @@ const { book, personal, editing, numbered } = defineProps<{
 }>()
 
 const { user } = useSession()
-const { setStatus } = useBookMarks()
+const { setStatus, pickedStatus } = useBookMarks()
 const { error, run: mark } = useAction(setStatus)
 const rating = computed(() => (personal ? book.ownRating : book.rating))
-const isWanted = computed(() => book.status === 'want')
+const status = computed(() => (pickedStatus.value === undefined ? book.status : pickedStatus.value))
+const isWanted = computed(() => status.value === 'want')
 // A guest from the internet has no way to the page of a book.
 const link = computed(() =>
    user.value === undefined
@@ -45,14 +46,14 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
          <BookCover :book="book" class="shadow-book transition-shadow duration-400 ease-in-out group-hover:shadow-book-raised" />
          <template v-if="!personal && !editing">
             <span
-               v-if="book.status === 'done'"
+               v-if="status === 'done'"
                class="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-done text-white"
                :title="t('statuses.done')"
             >
                <IconCheck class="size-4.5" stroke="3" />
             </span>
             <button
-               v-else-if="book.status !== 'reading'"
+               v-else-if="status !== 'reading'"
                type="button"
                class="absolute top-1 right-1 z-10 size-11 *:absolute *:top-2 *:left-2 *:size-7"
                :aria-label="t(isWanted ? 'book.unwantNamed' : 'book.wantNamed', { title: book.title })"
@@ -62,7 +63,7 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
                <!-- The white edge is a wider heart below: a blurred glow gets lost on a motley cover. -->
                <IconHeart class="fill-white text-white" :class="!isWanted && 'opacity-85'" stroke="5.5" />
                <IconHeartFilled v-if="isWanted" class="text-want" />
-               <IconHeart v-else stroke="1.75" />
+               <IconHeart v-else class="text-shade" stroke="1.75" />
             </button>
          </template>
       </div>
@@ -91,10 +92,11 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
          </h3>
          <p class="truncate text-muted" :class="small ? 'text-[13px]' : 'text-sm'">{{ byline }}</p>
          <!-- On a narrow card the word would push the rating out, so the icon stays alone. -->
+         <!-- A rating without a badge beside it needs no height of the badge and stands closer to the author. -->
          <p
             v-if="hasFiles || rating || editing"
-            class="@container mt-2 flex h-7 items-center gap-2"
-            :class="small ? 'text-xs' : 'text-[13px]'"
+            class="@container flex items-center gap-2"
+            :class="[small ? 'text-xs' : 'text-[13px]', hasFiles || editing ? 'mt-2 h-7' : 'mt-1']"
          >
             <span v-if="hasFiles" class="flex h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 font-medium text-muted">
                <template v-if="book.hasText && book.hasAudio">

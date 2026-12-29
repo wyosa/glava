@@ -33,14 +33,14 @@ watch(
    <AppLoading v-if="!person" :error="error" @retry="refetch()" />
    <article v-else>
       <div
-         class="aspect-3/1 w-full overflow-hidden rounded-2xl bg-linear-to-r from-navy via-primary to-accent md:aspect-5/1 md:rounded-3xl"
+         class="aspect-3/1 w-full overflow-hidden rounded-2xl bg-linear-to-r from-navy via-fill to-accent md:aspect-5/1 md:rounded-3xl"
       >
          <AppPicture v-if="person.banner" :src="person.banner" class="size-full object-cover" />
       </div>
       <header
          class="relative -mt-12 flex flex-col items-center text-center md:-mt-14 md:flex-row md:items-end md:gap-5 md:px-8 md:text-left"
       >
-         <AppAvatar moves :name="person.name" :image="person.image" class="size-24 border-4 border-white text-3xl md:size-32" />
+         <AppAvatar moves :name="person.name" :image="person.image" class="size-24 border-4 border-page text-3xl md:size-32" />
          <div class="mt-2 min-w-0">
             <div class="flex items-center justify-center gap-1 md:justify-start">
                <h1 class="text-2xl font-bold wrap-anywhere md:text-3xl">{{ person.name }}</h1>
@@ -56,24 +56,28 @@ watch(
                </NuxtLink>
             </div>
             <p class="text-muted">
-               {{ count(person.done.length, 'count.booksRead') }}
+               {{ count(person.totals.done, 'count.booksRead') }}
             </p>
          </div>
       </header>
       <PersonBooks
-         v-if="person.done.length > 0"
-         :name="`${person.id}:done`"
+         v-if="person.totals.done > 0"
+         :address="person.id"
+         status="done"
          :title="t('statuses.done')"
          :books="person.done"
+         :total="person.totals.done"
          class="mt-9"
       />
       <PersonBooks
-         v-if="person.want.length > 0"
-         :name="`${person.id}:want`"
+         v-if="person.totals.want > 0"
+         :address="person.id"
+         status="want"
          :title="t('person.want')"
          :books="person.want"
+         :total="person.totals.want"
          class="mt-9"
       />
-      <AppEmpty v-if="person.done.length + person.want.length === 0" :icon="IconBooks" :title="t('common.noBooks')" />
+      <AppEmpty v-if="person.totals.done + person.totals.want === 0" :icon="IconBooks" :title="t('common.noBooks')" />
    </article>
 </template>

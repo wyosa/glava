@@ -19,7 +19,7 @@ import { textsOf } from '~/lib/bookTexts'
 import { isRefusal } from '~/lib/errors'
 import { t } from '~/lib/i18n'
 import { deviceId } from '~/lib/ownDevice'
-import { inBook, segmentsOf, trackAt, tracksOf } from '~/lib/timeline'
+import { idsOf, inBook, segmentsOf, soundOf, trackAt, tracksOf } from '~/lib/timeline'
 
 // «Back» this far into a chapter returns to its beginning, not to the previous one.
 const RESTART_AFTER = 4000
@@ -51,7 +51,7 @@ export const usePlayer = defineStore('player', () => {
    const error = ref('')
    const speed = useLocalStorage('player-speed', 1)
 
-   const files = computed(() => book.value?.files.filter(({ type }) => type === 'audio') ?? [])
+   const files = computed(() => (book.value ? soundOf(book.value) : []))
    const tracks = computed(() => tracksOf(files.value))
    const segments = computed(() => segmentsOf(files.value, book.value?.chapters ?? []))
    const segment = computed(() => segments.value.findLast((part) => part.start <= position.value) ?? segments.value[0])
@@ -166,7 +166,7 @@ export const usePlayer = defineStore('player', () => {
             return
          }
          untold.keep(place)
-         if (book.value === undefined) {
+         if (book.value?.id !== place.bookId) {
             untold.leave(place)
          }
          if (turn === tells) {
@@ -414,7 +414,9 @@ export const usePlayer = defineStore('player', () => {
    const placeThere = ({ progress }: Book) => inBook(tracks.value, progress?.audioFileId, progress?.audioMs) ?? 0
 
    function open(next: Book, at?: number, work = false): void {
-      if (book.value?.id === next.id && isWork.value === work) {
+      // An editor may have replaced the recording since, or only named the chapters.
+      if (book.value?.id === next.id && isWork.value === work && idsOf(files.value) === idsOf(soundOf(next))) {
+         book.value = next
          openAgain(at)
          return
       }
@@ -540,17 +542,26 @@ export const usePlayer = defineStore('player', () => {
       return Math.min((inBook(tracks.value, news.fileId, news.ms) ?? 0) + passed, duration.value)
    }
 
+   // tellUntold repeats what the server has not heard yet, now that it speaks again. A sound that plays is about to tell about
+   // itself anyway, unless the server has just heard of an earlier book and takes that for the last word.
+   function tellUntold(news: Heard | null): void {
+      if (audio.paused) {
+         void tell({ late: true })
+      } else if (news?.bookId !== book.value?.id) {
+         void tell()
+      }
+   }
+
    // isOwnNews: what the server says is about the sound of this device, or it has not heard of that sound yet.
    function isOwnNews(news: Heard | null): boolean {
       if (!isHere.value) {
          return false
       }
-      if (untoldAt > 0 && audio.paused) {
-         void tell({ late: true })
+      if (untoldAt > 0) {
+         tellUntold(news)
          return true
       }
-      if (untoldAt > 0 || (claims && !audio.paused)) {
-         // The sound is about to tell about itself.
+      if (claims && !audio.paused) {
          return true
       }
       if (news?.device === null && isPlaying.value) {
@@ -586,7 +597,7 @@ export const usePlayer = defineStore('player', () => {
       claims = false
       isChosen = false
       audio.pause()
-      if (book.value?.id !== news.bookId) {
+      if (book.value?.id !== news.bookId || inBook(tracks.value, news.fileId, news.ms) === undefined) {
          const { data: next } = await cache.refresh(cache.ensure(bookQuery(news.bookId))).catch(() => ({ data: undefined }))
          // Something newer has come, or the person has pressed a button here.
          if (next === undefined || devices.playback !== news || isHere.value || isWork.value) {

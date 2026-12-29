@@ -99,7 +99,7 @@ function pressKey(event: KeyboardEvent): void {
       role="group"
       tabindex="0"
       :aria-label="t('picture.area')"
-      class="relative cursor-grab touch-none overflow-hidden rounded-2xl bg-ink select-none focus-visible:-outline-offset-2 active:cursor-grabbing"
+      class="relative cursor-grab touch-none overflow-hidden rounded-2xl bg-shade select-none focus-visible:-outline-offset-2 active:cursor-grabbing"
       @pointerdown="press"
       @pointermove="drag"
       @pointerup="pointers.delete($event.pointerId)"
@@ -117,17 +117,17 @@ function pressKey(event: KeyboardEvent): void {
          }"
       />
       <div
-         class="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 overflow-clip ring-[100vmax] ring-ink/65 outline-2 outline-white"
+         class="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 overflow-clip ring-[100vmax] ring-shade/65 outline-2 outline-white"
          :class="strip === undefined ? 'rounded-full' : 'rounded-lg'"
          :style="{ width: `${frame}px`, height: `${frame / space.aspect}px` }"
       >
          <template v-if="strip !== undefined">
             <span
-               class="absolute inset-x-0 top-0 border-b border-dashed border-white bg-ink/30"
+               class="absolute inset-x-0 top-0 border-b border-dashed border-white bg-shade/30"
                :style="{ height: `${outside}%` }"
             />
             <span
-               class="absolute inset-x-0 bottom-0 border-t border-dashed border-white bg-ink/30"
+               class="absolute inset-x-0 bottom-0 border-t border-dashed border-white bg-shade/30"
                :style="{ height: `${outside}%` }"
             />
          </template>

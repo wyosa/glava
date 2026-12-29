@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { useIntersectionObserver } from '@vueuse/core'
+import { useTheme } from '~/composables/useTheme'
 import { topTone } from '~/lib/coverTone'
+import { NAVY } from '~/lib/theme'
 
 // The blurred cover behind the top of the page on a phone. It goes on above the page, for whoever pulls the page down.
 const { cover } = defineProps<{ cover: string | null }>()
 
 // An iPhone paints the bar with the clock in one flat colour and lets no page draw there. So the blur starts from a flat
-// colour of its own and the bar takes the same, and turns white again once the white sheet comes up to it.
-const NAVY = '#0a1e78'
-const WHITE = '#ffffff'
+// colour of its own and the bar takes the same, and turns into the page again once its sheet comes up to it.
+const store = useTheme()
 const tone = ref(NAVY)
 const isUnderBar = ref(false)
-const barColor = computed(() => (isUnderBar.value ? tone.value : WHITE))
+const barColor = computed(() => (isUnderBar.value ? tone.value : store.theme.page))
 useIntersectionObserver(
    useTemplateRef('backdrop'),
    ([entry]) => {

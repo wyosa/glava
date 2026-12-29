@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { TocItem } from 'foliate-js/view.js'
+import { linesOf } from '~/lib/bookPages'
 import { t } from '~/lib/i18n'
 
 const { items, current } = defineProps<{ items: TocItem[]; current?: string }>()
 defineEmits<{ open: [string] }>()
 
-const flatten = (list: TocItem[], depth = 0): { label: string; href: string | null; depth: number }[] =>
-   list.flatMap(({ label, href, subitems }) => [{ label, href, depth }, ...flatten(subitems ?? [], depth + 1)])
-const rows = computed(() => flatten(items))
+const rows = computed(() => linesOf(items))
 
 // The list opens at the chapter the person reads. The height of the window is known only a moment after it appears.
 const list = useTemplateRef<HTMLElement>('list')

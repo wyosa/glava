@@ -1,5 +1,6 @@
 import type { Book } from '../../app/lib/types'
 import { beforeAll, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import { db } from '../../server/core/db'
 import { books, files } from '../../server/core/schema'
 import { register, send } from '../client'
@@ -73,6 +74,40 @@ test('what was heard without a network reaches the server, though the player was
    await Bun.sleep(100)
    expect(await savedMs('river')).toBe(2_100_000)
    expect(player.position).toBe(2_100_000)
+})
+
+test('a book left without a network keeps its place while another one plays', async () => {
+   const player = await openPlayer('river', 100_000)
+   network.isOn = false
+   playFor(3000)
+   await Bun.sleep(30)
+   network.isOn = true
+   const field = await bookOf('field')
+   network.isOn = false
+   player.open(field, 50_000)
+   await Bun.sleep(30)
+
+   network.isOn = true
+   useDevices().connect()
+   playFor(10)
+   playFor(1)
+   await Bun.sleep(100)
+   expect(await savedMs('river')).toBe(3_100_000)
+   expect([player.book?.id, useDevices().playback?.bookId]).toEqual(['field', 'field'])
+   await player.leave()
+})
+
+test('a recording replaced while the book is in the player starts anew', async () => {
+   const player = await openPlayer('road', 100_000)
+   playFor(1)
+   db.delete(files).where(eq(files.id, 'road-1')).run()
+   db.insert(files)
+      .values({ id: 'road-2', bookId: 'road', type: 'audio', path: 'road', name: 'road', size: 1, durationMs: 2 * HOUR })
+      .run()
+   player.open(await bookOf('road'))
+   await Bun.sleep(50)
+   expect([player.duration, player.position, player.isPlaying]).toEqual([2 * HOUR, 0, true])
+   await player.leave()
 })
 
 test('a timer that ran out in a pause does not stop the next start', async () => {

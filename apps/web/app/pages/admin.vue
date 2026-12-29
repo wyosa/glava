@@ -13,10 +13,10 @@ definePageMeta({
 
 const { role } = useSession()
 const route = useRoute()
-const { data: books } = useBookList({})
+const { total: books } = useBookList({})
 const { data: authors } = useAuthors()
 const sections = computed(() => [
-   { route: 'admin-books' as const, path: '/admin/books', label: t('words.books'), count: books.value?.length },
+   { route: 'admin-books' as const, path: '/admin/books', label: t('words.books'), count: books.value },
    { route: 'admin-authors' as const, path: '/admin/authors', label: t('words.authors'), count: authors.value?.length },
    { route: 'admin-genres' as const, path: '/admin/genres', label: t('admin.genresAndSeries') },
    ...(role.value === 'admin'

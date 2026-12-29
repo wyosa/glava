@@ -10,6 +10,7 @@ import { readSettings } from '../../core/settings'
 import { listGenres } from '../catalog/service'
 import { bookPath, saveImage } from '../files/disk'
 import { listFiles } from '../files/service'
+import { soundInput } from '../files/sound'
 
 const card = z.object({
    title: z.string(),
@@ -78,7 +79,8 @@ async function readFiles(bookId: string) {
    // The reader opens files this cannot read; the names and the tags are left then.
    const epub = text && (await readEpub(bookPath(text.path)).catch(() => undefined))
    const tags: unknown =
-      audio && (await Bun.$`ffprobe -v error -show_entries format_tags -of json ${bookPath(audio.path)}`.json().catch(() => null))
+      audio &&
+      (await Bun.$`ffprobe -v error -show_entries format_tags -of json ${soundInput(audio.path)}`.json().catch(() => null))
    return { names: files.map(({ name }) => name), epub, tags }
 }
 

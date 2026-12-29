@@ -3,7 +3,9 @@ import { IconSearch, IconX } from '@tabler/icons-vue'
 import { onClickOutside, refDebounced } from '@vueuse/core'
 import { plain } from '#shared/books'
 import BookRow from '~/components/books/BookRow.vue'
+import AppLoading from '~/components/ui/AppLoading.vue'
 import { useBookList } from '~/composables/useBooks'
+import { numberText } from '~/lib/format'
 import { t } from '~/lib/i18n'
 
 const SHOWN = 6
@@ -16,21 +18,24 @@ const active = ref(-1)
 const form = useTemplateRef('form')
 const listId = useId()
 
-// The box shows what the grid was asked for, also after a step back.
+// The box holds only what a person has typed in it, never the words of the address or of the typing over the grid.
+// Once the grid shows anything but the search sent from here, the words here are old.
+let sent: string | undefined
 watch(
    () => route.query.search,
    (search) => {
-      query.value = typeof search === 'string' ? search : ''
+      if (search !== sent) {
+         query.value = ''
+      }
    },
-   { immediate: true },
 )
 
 const settled = refDebounced(query, 180)
-const { data: books, isPlaceholderData } = useBookList(
+const { books, total, error, refetch, isPlaceholderData } = useBookList(
    () => ({ search: settled.value }),
    () => isOpen.value && settled.value.trim() !== '',
 )
-const showsList = computed(() => isOpen.value && query.value.trim() !== '' && books.value !== undefined)
+const showsList = computed(() => isOpen.value && query.value.trim() !== '' && (books.value !== undefined || error.value !== null))
 const shown = computed(() => (showsList.value ? (books.value?.slice(0, SHOWN) ?? []) : []))
 
 watch([shown, query], () => {
@@ -70,14 +75,15 @@ async function submit(): Promise<void> {
 
 async function showAll(): Promise<void> {
    const words = query.value.trim()
+   sent = words
    isOpen.value = false
    await navigateTo({ name: 'index', query: words === '' ? {} : { search: words } })
 }
 
 async function clear(): Promise<void> {
    query.value = ''
-   // Without a search in the address the grid shows a genre or an author, and that stays.
-   if (route.name === 'index' && route.query.search !== undefined) {
+   // A genre, an author or a search that came from elsewhere stays in the grid.
+   if (route.name === 'index' && route.query.search !== undefined && route.query.search === sent) {
       await navigateTo({ name: 'index' })
    }
 }
@@ -94,8 +100,8 @@ async function clear(): Promise<void> {
    >
       <!-- The field and the list are one card: it grows down over the page while the form keeps its height. -->
       <div
-         class="group absolute inset-x-0 top-0 overflow-hidden rounded-3xl transition-[background-color,box-shadow] duration-300 ease-in-out focus-within:bg-white md:rounded-xl"
-         :class="showsList ? 'z-40 bg-white shadow-float' : 'bg-surface focus-within:shadow-field'"
+         class="group absolute inset-x-0 top-0 overflow-hidden rounded-3xl transition-[background-color,box-shadow] duration-300 ease-in-out focus-within:bg-panel md:rounded-xl"
+         :class="showsList ? 'z-40 bg-panel shadow-float' : 'bg-surface focus-within:shadow-field'"
       >
          <div class="flex h-11 items-center gap-2 pr-1.5 pl-3 md:h-10">
             <IconSearch
@@ -113,7 +119,7 @@ async function clear(): Promise<void> {
                :aria-expanded="showsList"
                :aria-controls="listId"
                :aria-activedescendant="active >= 0 ? `${listId}-${active}` : undefined"
-               class="h-full min-w-0 flex-1 bg-transparent outline-none [&::-webkit-search-cancel-button]:hidden"
+               class="h-full min-w-0 flex-1 bg-transparent text-ellipsis outline-none [&::-webkit-search-cancel-button]:hidden"
                @focus="isOpen = true"
                @input="isOpen = true"
                @keydown.down.prevent="move(1)"
@@ -129,7 +135,8 @@ async function clear(): Promise<void> {
                <IconX class="size-5" />
             </button>
          </div>
-         <div v-if="showsList" class="px-1.5 pb-1.5">
+         <AppLoading v-if="showsList && !books" :error="error" class="py-6" @retry="refetch()" />
+         <div v-else-if="showsList" class="px-1.5 pb-1.5">
             <div :id="listId" role="listbox" :aria-label="t('home.found')">
                <NuxtLink
                   v-for="(book, index) in shown"
@@ -145,14 +152,14 @@ async function clear(): Promise<void> {
                </NuxtLink>
             </div>
             <button
-               v-if="books && books.length > SHOWN"
+               v-if="total && total > SHOWN"
                type="button"
                class="h-11 w-full rounded-2xl pr-2 pl-16.5 text-left text-[15px] font-medium text-primary hover:bg-surface md:rounded-lg"
                @click="showAll"
             >
-               {{ t('common.showAllCount', { n: books.length }) }}
+               {{ t('common.showAllCount', { n: numberText(total) }) }}
             </button>
-            <p v-if="books?.length === 0 && !isPlaceholderData" class="py-2 pr-2 pl-16.5 text-muted">
+            <p v-if="books?.length === 0 && !isPlaceholderData" class="py-2 pr-2 pl-8.5 text-muted">
                {{ t('common.nothingFound') }}
             </p>
          </div>

@@ -4,6 +4,8 @@ import { plain } from '#shared/books'
 import PickerCard from '~/components/admin/PickerCard.vue'
 import PickerItem from '~/components/admin/PickerItem.vue'
 import AppAvatar from '~/components/ui/AppAvatar.vue'
+import AppMore from '~/components/ui/AppMore.vue'
+import { useGradually } from '~/composables/useGradually'
 import { count } from '~/lib/format'
 import { t } from '~/lib/i18n'
 import { matching } from '~/lib/matching'
@@ -33,7 +35,10 @@ watch(open, (isOpen) => {
 })
 
 const picked = computed(() => known.find((row) => plain(row.name) === plain(name.value)))
-const shown = computed(() => (isTyped.value ? matching(known, name.value) : known))
+// The whole list opens at the picked one, so that one has to be in it.
+const { shown, rest, showMore } = useGradually(() => (isTyped.value ? matching(known, name.value) : known), {
+   least: () => (isTyped.value || picked.value === undefined ? 0 : known.indexOf(picked.value) + 1),
+})
 // The list takes for picked only the very same text, and the book may have the name in another case.
 const valueOf = (listed: string) => (!isTyped.value && plain(listed) === plain(name.value) ? name.value : listed)
 const newName = computed(() => (picked.value === undefined ? name.value.trim() : ''))
@@ -96,6 +101,7 @@ function enter(event: KeyboardEvent): void {
                :person="person"
                :photo="row.photo"
             />
+            <AppMore v-bind="rest" @more="showMore()" />
             <!-- The name is in the field already, so this row is the picked one. While it is typed the value differs from it, or Enter
                  would take this row before the found ones. -->
             <PickerItem

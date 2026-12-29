@@ -9,6 +9,7 @@ import PlayerTools from '~/components/player/PlayerTools.vue'
 import AppIconButton from '~/components/ui/AppIconButton.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { usePlayer } from '~/composables/usePlayer'
+import { useTheme } from '~/composables/useTheme'
 import { duration } from '~/lib/format'
 import { t } from '~/lib/i18n'
 
@@ -17,8 +18,9 @@ defineProps<{ book: Book; authors: string }>()
 defineEmits<{ list: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const player = usePlayer()
-// The bar of a phone goes on in the colour the player starts with, whatever page is under it: it is soft in main.css.
-useHead({ meta: () => (open.value ? [{ name: 'theme-color', content: '#e6eef9' }] : []) }, { tagPriority: 'high' })
+const store = useTheme()
+// The bar of a phone goes on in the colour the player starts with, whatever page is under it.
+useHead({ meta: () => (open.value ? [{ name: 'theme-color', content: store.theme.soft }] : []) }, { tagPriority: 'high' })
 </script>
 
 <template>
@@ -26,7 +28,7 @@ useHead({ meta: () => (open.value ? [{ name: 'theme-color', content: '#e6eef9' }
       <DialogPortal>
          <DialogContent
             :aria-describedby="undefined"
-            class="sheet fixed inset-0 z-40 flex flex-col bg-linear-to-b from-soft to-white px-6 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))] outline-none md:hidden"
+            class="sheet fixed inset-0 z-40 flex flex-col bg-linear-to-b from-soft to-page px-6 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))] outline-none md:hidden"
          >
             <DialogClose as-child>
                <AppIconButton :label="t('player.fold')" class="-ml-2"><IconChevronDown class="size-7" /></AppIconButton>
@@ -47,7 +49,7 @@ useHead({ meta: () => (open.value ? [{ name: 'theme-color', content: '#e6eef9' }
             <AppRefusal :text="player.error" class="mt-3" />
             <PlayerControls large class="my-5" />
             <PlayerTools @list="$emit('list')" />
-            <PlayerAway class="mt-4 rounded-full bg-white py-1.5 pr-1.5 pl-4 shadow-float" />
+            <PlayerAway class="mt-4 rounded-full bg-panel py-1.5 pr-1.5 pl-4 shadow-float" />
          </DialogContent>
       </DialogPortal>
    </DialogRoot>

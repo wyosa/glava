@@ -2,26 +2,35 @@
 import type { CardLike } from '~/lib/types'
 import BookGrid from '~/components/books/BookGrid.vue'
 import AppButton from '~/components/ui/AppButton.vue'
+import AppCount from '~/components/ui/AppCount.vue'
+import AppMore from '~/components/ui/AppMore.vue'
 import { useColumns } from '~/composables/useColumns'
+import { usePersonShelf } from '~/composables/usePeople'
 import { t } from '~/lib/i18n'
 
-// The first line of a person's books and a button that opens the rest.
-// name tells this list from the others: an open one stays open when the person comes back from a book.
-const { books, name } = defineProps<{ title: string; books: CardLike[]; name: string }>()
+// The first line of a person's books and a button that opens the rest. books are the first of them, total is how many there are.
+const { address, status, books, total } = defineProps<{
+   title: string
+   address: string
+   status: 'done' | 'want'
+   books: CardLike[]
+   total: number
+}>()
 
 const columns = useColumns(useTemplateRef('grid'))
-const isOpen = useState(`person-books:${name}`, () => false)
-const shown = computed(() => (isOpen.value ? books : books.slice(0, columns.value)))
-const hasMore = computed(() => columns.value > 0 && books.length > shown.value.length)
+// An open list stays open when the person comes back from a book.
+const isOpen = useState(`person-books:${address}:${status}`, () => false)
+const { books: all, rest, loadMore } = usePersonShelf(() => ({ address, status }), isOpen)
+const shown = computed(() => (isOpen.value ? (all.value ?? books) : books.slice(0, columns.value)))
+const isCut = computed(() => !isOpen.value && columns.value > 0 && total > columns.value)
 </script>
 
 <template>
    <section>
-      <h2 class="mb-5 text-xl font-bold">
-         {{ title }} <span class="font-medium text-muted">{{ books.length }}</span>
-      </h2>
+      <h2 class="mb-5 text-xl font-bold">{{ title }} <AppCount :n="total" /></h2>
       <BookGrid ref="grid" :books="shown" personal />
-      <AppButton v-if="hasMore" variant="soft" class="mx-auto mt-6 flex" @click="isOpen = true">{{
+      <AppMore v-if="isOpen" v-bind="rest" @more="loadMore()" />
+      <AppButton v-if="isCut" variant="soft" class="mx-auto mt-6 flex" @click="isOpen = true">{{
          t('common.showMore')
       }}</AppButton>
    </section>

@@ -4,8 +4,8 @@
       "save": "Save",
       "saved": "Saved",
       "delete": "Delete",
-      "remove": "Remove",
       "removeNamed": "Remove: {name}",
+      "deleteNamed": "Delete: {name}",
       "add": "Add",
       "cancel": "Cancel",
       "retry": "Try again",
@@ -96,6 +96,12 @@
       "signIn": "Sign in",
       "signOut": "Sign out"
    },
+   "theme": {
+      "title": "Theme",
+      "system": "Same as system",
+      "light": "Light",
+      "dark": "Dark"
+   },
    "home": {
       "title": "glava: your own library, always at hand",
       "results": "Results for “{query}”",
@@ -103,7 +109,7 @@
       "emptySection": "There are no books in this section yet",
       "noBooksText": "The whole library will appear here",
       "search": "Search books",
-      "searchHint": "Title or author",
+      "searchHint": "Title, author or series",
       "found": "Books found"
    },
    "library": {
@@ -144,7 +150,19 @@
       "age": "Age rating",
       "status": "Status of the book",
       "number": "Book {n}",
-      "numberInSeries": "Book {n} in the series",
+      "placeInSeries": "{place} in the series",
+      "ordinals": {
+         "first": "First",
+         "second": "Second",
+         "third": "Third",
+         "fourth": "Fourth",
+         "fifth": "Fifth",
+         "sixth": "Sixth",
+         "seventh": "Seventh",
+         "eighth": "Eighth",
+         "ninth": "Ninth",
+         "tenth": "Tenth"
+      },
       "seriesNamed": "Series “{name}”",
       "moreByAuthor": "More by this author"
    },
@@ -451,7 +469,7 @@
    },
    "files": {
       "title": "Name of the edition: {title}",
-      "delete": "Delete the file",
+      "delete": "Delete the file: {name}",
       "deleteTitle": "Delete the file?",
       "deleteAudio": "{name} will be deleted together with its chapters",
       "deleteText": "{name} will be deleted together with the places where people are reading it",
@@ -459,7 +477,8 @@
       "uploading": "Uploading: {name}",
       "editionHint": "Before reading, people choose an edition by its name. To change it, click the name: for example, “Translated by Constance Garnett”",
       "upload": "Upload files",
-      "uploadHint": "EPUB, MP3, M4A, M4B or AAC, several at once if you like"
+      "uploadHint": "EPUB, MP3, M4A, M4B or AAC, several at once if you like",
+      "orderHint": "Parts of the audio play in the order of their names, so start the file names with a number: 01, 02, 03"
    },
    "chapterEditor": {
       "title": "Audio chapters",

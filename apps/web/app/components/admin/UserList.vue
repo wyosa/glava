@@ -3,6 +3,7 @@ import type { Role } from '#shared/roles'
 import { isRealEmail } from '#shared/providers'
 import AppAvatar from '~/components/ui/AppAvatar.vue'
 import AppButton from '~/components/ui/AppButton.vue'
+import AppCount from '~/components/ui/AppCount.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import AppSelect from '~/components/ui/AppSelect.vue'
@@ -13,7 +14,7 @@ import { t } from '~/lib/i18n'
 import { roleOptions } from '~/lib/roles'
 
 const { user: me } = useSession()
-const { users, error: loadError, refetch, setRole, setBan, approve } = useUsers()
+const { users, total, error: loadError, refetch, setRole, setBan, approve } = useUsers()
 // Those who wait for an answer come first.
 const people = computed(() => users.value?.toSorted((one, other) => Number(one.approved) - Number(other.approved)))
 
@@ -28,9 +29,7 @@ const { error: approvalError, run: letIn } = useAction(approve.mutateAsync)
 
 <template>
    <section class="space-y-4">
-      <h2 class="text-xl leading-10 font-bold">
-         {{ t('words.people') }} <span class="font-medium text-muted">{{ users?.length }}</span>
-      </h2>
+      <h2 class="text-xl leading-10 font-bold">{{ t('words.people') }} <AppCount :n="total" /></h2>
       <AppRefusal :text="roleError || banError || approvalError" />
       <AppLoading v-if="!people" :error="loadError" class="py-10" @retry="refetch()" />
       <ul v-else class="divide-y divide-line rounded-2xl border border-line">

@@ -272,16 +272,16 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- A phone opens from the bottom what a computer opens at the buttons of the header. -->
-      <AppSheet v-model:open="tocOpen" :title="t('reader.contents')" class="h-[80dvh] bg-panel text-page-ink">
+      <AppSheet v-model:open="tocOpen" :title="t('reader.contents')" class="h-[80dvh]">
          <TocList :items="toc" :current="place?.href" @open="openChapter" />
       </AppSheet>
-      <AppSheet v-model:open="lookOpen" :title="t('reader.look')" clear class="bg-panel text-page-ink">
+      <AppSheet v-model:open="lookOpen" :title="t('reader.look')" clear>
          <LookForm v-model="look" />
       </AppSheet>
-      <AppSheet v-model:open="searchOpen" :title="t('reader.search')" class="h-[85dvh] bg-panel text-page-ink">
+      <AppSheet v-model:open="searchOpen" :title="t('reader.search')" class="h-[85dvh]">
          <BookSearch v-if="read" v-model="query" :read="read" @open="find" />
       </AppSheet>
-      <AppSheet v-model:open="noteOpen" :title="t('reader.note')" clear class="bg-panel text-page-ink">
+      <AppSheet v-model:open="noteOpen" :title="t('reader.note')" clear>
          <p v-for="(line, i) in note?.lines" :key="i" class="mb-2 leading-relaxed">{{ line }}</p>
          <AppButton v-if="note" variant="plain" class="-ml-4 text-primary" @click="follow(note.href)">{{
             t('reader.openNote')

@@ -94,9 +94,29 @@ function readSections(pages: Page[], navigation: Page | undefined): Section[] {
    }))
 }
 
+// What no text and no contents of a book are.
+const OTHER = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp|tiff?|[ot]tf|woff2?|css|js|mp3|m4a|mp4|ogg)$/i
+// The longest novel is a hundredth of this, and a broken or a hostile file may unpack into more than there is memory.
+const MOST = 200 * 1024 * 1024
+
+function unpack(book: Uint8Array, isWanted: (name: string) => boolean) {
+   let size = 0
+   return unzipSync(book, {
+      filter: ({ name, originalSize }) => {
+         const isTaken = isWanted(name)
+         size += isTaken ? originalSize : 0
+         if (size > MOST) {
+            throw new Error('The book is too big to read')
+         }
+         return isTaken
+      },
+   })
+}
+
 // readEpub takes from the book what its card and its audio need: the metadata, the cover, the contents and the size.
 export async function readEpub(path: string) {
-   const entries = unzipSync(await Bun.file(path).bytes())
+   const book = await Bun.file(path).bytes()
+   const entries = unpack(book, (name) => !OTHER.test(name))
    const read = (name: string) => decoder.decode(entries[name] ?? new Uint8Array())
 
    const packagePath = attribute(read('META-INF/container.xml').match(/<(?:\w+:)?rootfile\b[^>]*>/)?.[0] ?? '', 'full-path') ?? ''
@@ -130,7 +150,7 @@ export async function readEpub(path: string) {
 
    return {
       metadata,
-      cover: cover && entries[cover.path],
+      cover: cover && unpack(book, (name) => name === cover.path)[cover.path],
       contents: readSections(
          spine.filter((item) => pages.includes(item)).map((page) => ({ path: page.path, xml: read(page.path) })),
          navigation && { path: navigation.path, xml: read(navigation.path) },

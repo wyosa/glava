@@ -1,10 +1,16 @@
 import { sweepUploads } from '../features/files/disk'
+import { sweepPictures } from '../features/files/service'
 
 const DAY = 24 * 60 * 60 * 1000
 
-export default defineNitroPlugin((nitro) => {
+function sweep(): void {
    sweepUploads()
-   const timer = setInterval(sweepUploads, DAY)
+   sweepPictures()
+}
+
+export default defineNitroPlugin((nitro) => {
+   sweep()
+   const timer = setInterval(sweep, DAY)
    nitro.hooks.hook('close', () => {
       clearInterval(timer)
    })

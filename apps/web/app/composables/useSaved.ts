@@ -2,10 +2,12 @@ import type { FileType } from '#shared/books'
 import type { SavedCard, SavedFile } from '~/lib/savedFiles'
 import type { Book } from '~/lib/types'
 import { useEventListener } from '@vueuse/core'
+import { STATUSES } from '#shared/books'
 import { textsOf } from '~/lib/bookTexts'
 import { clearCaches, keepAnswers, removeEveryCache } from '~/lib/caches'
 import { fileUrl } from '~/lib/files'
 import { t } from '~/lib/i18n'
+import { sum } from '~/lib/numbers'
 import { isPocketApp } from '~/lib/ownDevice'
 import { authorNames } from '~/lib/people'
 import {
@@ -25,16 +27,24 @@ import {
 const PERSONAL = ['reader-untold', 'player-untold']
 
 // What the app opens with.
-const LISTS = ['/api/auth/get-session', '/api/books', '/api/genres', '/api/authors', '/api/my/books']
+const LISTS = [
+   '/api/auth/get-session',
+   '/api/catalog',
+   '/api/genres',
+   '/api/authors',
+   '/api/my/books',
+   '/api/my/shelves',
+   ...STATUSES.map((status) => `/api/my/shelves/${status}`),
+]
 
-const sum = (numbers: number[]) => numbers.reduce((total, n) => total + n, 0)
 const bookAddress = (id: string) => `/api/books/${id}`
 const linksAddress = (id: string, textId: string) => `/api/my/books/${id}/links/${textId}`
 
-const cardOf = ({ id, title, cover, authors, year, files }: Book): SavedCard => ({
+const cardOf = ({ id, title, cover, coverRatio, authors, year, files }: Book): SavedCard => ({
    id,
    title,
    cover,
+   coverRatio,
    authors: authorNames(authors),
    year,
    hasText: files.some(({ type }) => type === 'epub'),
@@ -197,6 +207,7 @@ export const useSaved = defineStore('saved', () => {
       const gone = files.value.filter(({ id }) => ids.includes(id))
       files.value = files.value.filter(({ id }) => !ids.includes(id))
       cards.value = cards.value.filter(({ id }) => files.value.some(({ bookId }) => bookId === id))
+      // The player may still read from the address, so it is not revoked and goes with the page.
       ids.forEach((id) => urls.delete(id))
       for (const { id, bookId } of gone) {
          await removeFiles([id], files.value.some((file) => file.bookId === bookId) ? undefined : bookId)
@@ -204,6 +215,7 @@ export const useSaved = defineStore('saved', () => {
    }
 
    async function remove(bookId: string, type?: FileType): Promise<void> {
+      await ready
       await drop(files.value.filter((file) => file.bookId === bookId && (type ?? file.type) === file.type).map(({ id }) => id))
    }
 
@@ -252,6 +264,7 @@ export const useSaved = defineStore('saved', () => {
    }
 
    async function removeBooks(): Promise<void> {
+      await ready
       current?.stop.abort()
       files.value = []
       cards.value = []

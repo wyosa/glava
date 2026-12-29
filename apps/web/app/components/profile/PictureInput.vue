@@ -52,8 +52,14 @@ const {
 })
 // A picture from the disk stays in memory until its address is given back; the saved ones do not mind.
 watch(picture, (_, old) => {
-   URL.revokeObjectURL(old?.image.src ?? '')
+   giveBack(old)
 })
+onBeforeUnmount(() => {
+   giveBack(picture.value)
+})
+function giveBack(old: OpenPicture | undefined): void {
+   URL.revokeObjectURL(old?.image.src ?? '')
+}
 
 async function pick(event: Event): Promise<void> {
    const input = event.target as HTMLInputElement
@@ -81,7 +87,7 @@ async function pick(event: Event): Promise<void> {
             class="relative grid size-11 place-items-center rounded-full"
             :class="
                shown && [
-                  'bg-ink/55 text-white transition',
+                  'bg-shade/55 text-white transition',
                   !isOpening && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100',
                ]
             "

@@ -31,6 +31,7 @@ How to run, check and deploy the app: `README.md`.
 - Code, comments, tests, prompts, docs and commits are in English. Russian stays only in `app/locales/ru.json` and in data: patterns, examples for the model, texts in tests.
 - A comment says why, not what.
 - Colors, shadows and the page width are tokens in `app/assets/main.css`, not numbers in the markup.
+- The app is light and dark, so no `bg-white` and no `ink` as a background: `page`, `panel` over it, `raised` on a surface, `fill` under white words, `shade` over a picture. `app/lib/theme.ts` repeats `page` and `soft` for the bar of a phone: change both.
 - Everything that pops up at a button is `AppPopover`, `AppMenu` or `AppSelect`: they draw the arrow that points at the button.
 - A list that is loading or has failed to load shows `AppLoading` with its retry button, not the words for an empty list.
 - Icons are Tabler. The name of the app is lower-case, `глава` in Russian and `glava` in English: `common.appName`, `AppLogo` and `pwa.ts`.
@@ -51,7 +52,7 @@ How to run, check and deploy the app: `README.md`.
 - A refusal is `refusal(status, 'code', values?)`, the codes are in `shared/refusals.ts`. The app shows it with `useAction` and `AppRefusal`.
 - A request body is up to 10 MB; only `/api/uploads` and `/api/moving` take more. The limit is in `server/app.ts`.
 - A new page or folder at the root of the site needs its word in `shared/handles.ts`, or a person could take it as a short link.
-- Tell the type of a foreign file by its first bytes, never by letting ffmpeg open it: ffmpeg opens playlists too, and those read files of the server. Filters must work in ffmpeg 7.1 from Docker and in the current one from Homebrew.
+- Tell the type of a foreign file by its first bytes, never by letting ffmpeg open it: ffmpeg opens playlists too, and those read files of the server. A recording goes to it only through `soundInput`. Filters must work in ffmpeg 7.1 from Docker and in the current one from Homebrew.
 - An EPUB is foreign code. `server/plugins/content-policy.ts` forbids its scripts; add every new external address there.
 - The answer of a model is a draft: a person checks and saves it.
 - Check new thresholds in `server/features/chapters` on a real recording, not only with tests.
@@ -59,6 +60,7 @@ How to run, check and deploy the app: `README.md`.
 
 ## App
 
+- A list of books never comes whole: the server cuts it with `part` from `server/core/parts.ts` and names the `total`, the app holds it in `useParts`, and `AppMore` at its end asks for the next part. So count by `total`, and search on the server, not among the books that are here. Names of authors, genres and series do come whole, and `useGradually` draws them step by step.
 - The audio lives in `usePlayer`, one `Audio` element for the whole app. Its time is milliseconds from the start of the book, in the database from the start of the file; `app/lib/timeline.ts` converts.
 - Only the device that plays reports the place in the audio, and `server/features/player` decides whose word is right. Do not save a place around it: a forgotten tab would overwrite a newer one.
 - A place in the text is the number of the EPUB section and the share of its letters before the place. `server/core/epub.ts` and `app/lib/bookText.ts` count letters the same way: change both.
@@ -73,8 +75,9 @@ How to run, check and deploy the app: `README.md`.
 
 ## Checks
 
-- `task check` runs the format, linter, layers, unused code, types and tests at once. `task ci` adds what needs Docker: secrets, vulnerabilities, scripts and settings.
+- `task app:web:check` runs the format, linter, layers, unused code, types and tests at once. `task ci` adds what needs Docker: secrets, vulnerabilities, scripts and settings.
+- Names of tasks are `group:action`, as `dev:up`. Every command of `Taskfile.yaml` goes through `tools/task/step.sh`, which draws it; its first lines list the modes.
 - Run the linter only as `bun run lint`: under Node it sorts imports in another order.
-- Open a change on the screen in a browser at the widths 1440 and 393, in both languages. Check the sound in the background and the installed app on a real iPhone.
+- Open a change on the screen in a browser at the widths 1440 and 393, in both languages and both themes. Check the sound in the background and the installed app on a real iPhone.
 - The version of Bun is repeated in `package.json`, `web.Dockerfile` and `README.md`; `task repo:check` compares them. Actions and images of others are pinned by hash.
 - `overrides` in `apps/web/package.json` close vulnerabilities of dependencies. Remove a line when the package itself is updated.

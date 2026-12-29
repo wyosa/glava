@@ -28,6 +28,10 @@ export const decimal = (n: number): string => numberText(n, { maximumFractionDig
 export const dateText = (date: Date | string, options: Intl.DateTimeFormatOptions): string =>
    new Date(date).toLocaleString(locale.value, options)
 
+// percentRead is how much of a book is behind. The first pages of a thick one are less than half a percent, and a book that
+// has been begun must not look untouched.
+export const percentRead = (share: number): number => (share > 0 ? Math.max(1, Math.round(share * 100)) : 0)
+
 // duration writes a length in words: 12 h 5 min.
 export function duration(ms: number): string {
    const minutes = Math.round(ms / 60_000)

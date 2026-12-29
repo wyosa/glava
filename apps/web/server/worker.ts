@@ -7,11 +7,16 @@ const IDLE = 3000
 const AFTER_FAILURE = 30_000
 const ATTEMPTS = 3
 
-// A book may get another EPUB long after its audio was recognized: its phrases are then looked for anew.
+// A book may get another EPUB long after its audio was recognized: its phrases are then looked for anew. Somebody may
+// delete either of them meanwhile, and that is no reason to stop.
 async function linkNext(): Promise<void> {
-   const unlinked = findUnlinked()
-   if (unlinked !== undefined) {
-      await linkText(unlinked)
+   try {
+      const unlinked = findUnlinked()
+      if (unlinked !== undefined) {
+         await linkText(unlinked)
+      }
+   } catch (error) {
+      console.error(error)
    }
 }
 

@@ -16,6 +16,7 @@ const { save, remove } = useAuthorEditing(() => author.id)
 const name = ref(author.name)
 const photo = ref(author.photo)
 const bio = ref(author.bio)
+const isUploading = ref(false)
 
 const back = async () => navigateTo({ name: 'admin-authors' })
 const {
@@ -34,13 +35,19 @@ const { error: removeError, run: removeAuthor } = useAction(async () => {
 
 <template>
    <form class="grid gap-6 sm:grid-cols-[11rem_minmax(0,1fr)]" @submit.prevent="submit()">
-      <ImagePicker v-model="photo" :label="t('authorForm.photo')" :max-side="800" class="mx-auto size-44 rounded-full" />
+      <ImagePicker
+         v-model="photo"
+         :label="t('authorForm.photo')"
+         :max-side="800"
+         class="mx-auto size-44 rounded-full"
+         @upload="isUploading = $event"
+      />
       <div class="space-y-4">
          <AppField v-model="name" :label="t('words.name')" required maxlength="200" />
          <AppTextArea v-model="bio" :label="t('authorForm.bio')" maxlength="5000" />
          <AppRefusal :text="error || removeError" />
          <div class="flex flex-wrap items-center gap-3">
-            <AppButton :busy="busy" class="max-sm:flex-1">{{ t('common.save') }}</AppButton>
+            <AppButton :busy="busy" :disabled="isUploading" class="max-sm:flex-1">{{ t('common.save') }}</AppButton>
             <AppConfirm
                :title="t('authorForm.deleteTitle')"
                :text="t('authorForm.deleteText')"

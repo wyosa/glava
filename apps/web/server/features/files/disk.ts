@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { env } from '../../core/env'
 import { newId } from '../../core/id'
 
@@ -27,16 +27,28 @@ export function removeUpload(path: string): void {
    rmSync(`${path}.json`, { force: true })
 }
 
-// An upload nobody goes on with is refused after a week, but its file would stay for good.
-export const UPLOAD_LIFE = 7 * 24 * 60 * 60 * 1000
+const WEEK = 7 * 24 * 60 * 60 * 1000
 
-export function sweepUploads(): void {
-   for (const name of readdirSync(uploadsFolder)) {
-      const path = uploadPath(name)
-      if (Date.now() - statSync(path).mtimeMs > UPLOAD_LIFE) {
-         rmSync(path, { force: true })
+function sweep(path: string, isNeeded: (name: string) => boolean): void {
+   for (const name of readdirSync(path)) {
+      const file = join(path, name)
+      if (!isNeeded(name) && Date.now() - statSync(file).mtimeMs > WEEK) {
+         rmSync(file, { force: true })
       }
    }
+}
+
+// An upload nobody goes on with is refused after a week, but its file would stay for good.
+export const UPLOAD_LIFE = WEEK
+export function sweepUploads(): void {
+   sweep(uploadsFolder, () => false)
+}
+
+// sweepImages leaves the pictures of these addresses and the new ones: they may wait in a form that is still open. A moving
+// picture lies beside its first frame under one name, and only one of the two has to be known.
+export function sweepImages(addresses: Set<string>): void {
+   const known = new Set([...addresses].map((address) => parse(address).name))
+   sweep(imagesFolder, (name) => known.has(parse(name).name))
 }
 
 const signatures = {

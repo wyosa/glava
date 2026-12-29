@@ -9,7 +9,7 @@ actionlint=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d352068
 run=(docker run --rm --volume "$PWD:/repo:ro" --workdir /repo)
 
 "${run[@]}" "$actionlint" -color
-"${run[@]}" --entrypoint shellcheck "$actionlint" --external-sources --source-path=SCRIPTDIR tools/ci/*.sh apps/asr/fetch.sh
+"${run[@]}" --entrypoint shellcheck "$actionlint" --external-sources --source-path=SCRIPTDIR tools/ci/*.sh tools/task/step.sh apps/asr/fetch.sh
 
 unpinned="$(grep -rnE '^[[:space:]-]*uses:[[:space:]]+[^.[:space:]]' .github \
    | grep -vE 'uses:[[:space:]]+[^[:space:]]+@[0-9a-f]{40}[[:space:]]+#[[:space:]]+v[0-9]' || true)"

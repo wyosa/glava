@@ -123,7 +123,7 @@ export const genres = sqliteTable('genres', {
    name: text().notNull(),
 })
 
-// The words of titles and authors live beside it in books_fts, a full-text table of a migration written by hand.
+// The words of titles, authors and series live beside it in books_fts, a full-text table of a migration written by hand.
 export const books = sqliteTable('books', {
    id: text().primaryKey(),
    title: text().notNull(),

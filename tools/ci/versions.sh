@@ -19,4 +19,5 @@ while read -r pinned; do
 done < <(sed -n 's/^FROM oven\/bun:\([0-9.]*\)-.*/\1/p' deploy/common/docker/web.Dockerfile)
 expect README.md "$(sed -n 's/.*\[Bun\](https:\/\/bun\.sh) \([0-9.]*[0-9]\).*/\1/p' README.md)"
 
+[[ "$status" != 0 ]] || echo "bun $version"
 exit "$status"

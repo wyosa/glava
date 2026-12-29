@@ -11,7 +11,7 @@ const value = defineModel<string>({ required: true })
       <textarea
          v-model="value"
          v-bind="$attrs"
-         class="field-sizing-content min-h-40 w-full rounded-xl border-2 border-line px-4 py-3 outline-none focus:border-navy"
+         class="field-sizing-content min-h-40 w-full rounded-xl border-2 border-line px-4 py-3 outline-none focus:border-focus"
       />
    </label>
 </template>

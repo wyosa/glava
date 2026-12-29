@@ -1,6 +1,11 @@
 version: "3"
 
+# Every command runs through tools/task/step.sh, which names it and draws it in the terminal; the script lists its modes.
+silent: true
+
 vars:
+  STEP: sh "{{.ROOT_DIR}}/tools/task/step.sh"
+  STACK: bun "{{.ROOT_DIR}}/tools/dev/stack.mjs"
   WEB_DIR: apps/web
   ASR_DIR: apps/asr
   PROD_DIR: deploy/prod
@@ -9,137 +14,221 @@ vars:
 tasks:
   default:
     desc: 📋 list tasks
-    silent: true
     cmds:
-      - task --list
+      - '{{.STEP}} --list "Tasks" task --list'
 
   # development
-  setup:
+  dev:setup:
     desc: 📦 install the dependencies and the git hooks
     cmds:
-      - bun install
-      - cmd: cd {{.WEB_DIR}} && bun install
+      - '{{.STEP}} "Tools and git hooks" bun install'
+      - task: dev:setup:web
+      - '{{.STEP}} --done "Ready, start with task dev:up"'
 
-  setup:asr:
+  dev:setup:web:
+    internal: true
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - '{{.STEP}} "Packages of the app" bun install'
+
+  dev:up:
+    desc: 🚀 start the app and its worker in the background, or one of them (pass -- worker)
+    dotenv: ["{{.DEV_ENV}}"]
+    preconditions:
+      - sh: test -d {{.WEB_DIR}}/node_modules
+        msg: Run task dev:setup first.
+    vars:
+      # The app goes first: both of them apply new migrations at their start.
+      SERVICES: '{{.CLI_ARGS | default "app worker"}}'
+    cmds:
+      - for: { var: SERVICES }
+        cmd: '{{.STEP}} "{{.ITEM | title}}" {{.STACK}} start {{.ITEM}}'
+      - '{{.STEP}} --done "Dev stack is up"'
+      - task: dev:info
+
+  dev:down:
+    desc: 🛑 stop the app and its worker, or one of them (pass -- worker); a job goes on from the same place next time
+    vars:
+      SERVICES: '{{.CLI_ARGS | default "worker app"}}'
+    cmds:
+      - for: { var: SERVICES }
+        cmd: '{{.STEP}} "{{.ITEM | title}} off" {{.STACK}} stop {{.ITEM}}'
+
+  dev:restart:
+    desc: 🔄 restart the app and its worker, or one of them (pass -- worker)
+    cmds:
+      - task: dev:down
+      - task: dev:up
+
+  dev:ps:
+    desc: 👀 show what runs
+    dotenv: ["{{.DEV_ENV}}"]
+    cmds:
+      - '{{.STEP}} --ps "Dev stack" {{.STACK}} ps'
+
+  dev:logs:
+    desc: 📜 follow the logs, all or of one part (pass -- worker)
+    dotenv: ["{{.DEV_ENV}}"]
+    cmds:
+      - '{{.STEP}} --logs "Logs of the dev stack" {{.STACK}} logs --follow {{.CLI_ARGS}}'
+
+  dev:info:
+    desc: 🔗 print the address of the app, the link for the first admin and what is not set up yet
+    dotenv: ["{{.DEV_ENV}}"]
+    cmds:
+      - '{{.STEP}} --answer "Addresses" bun tools/dev/info.mjs'
+
+  # the server: run these there
+  prod:up:
+    desc: 🚢 build and start the site, or update it after a git pull
+    dir: "{{.PROD_DIR}}"
+    preconditions:
+      - sh: test -f .env
+        msg: Copy deploy/prod/.env.example to deploy/prod/.env and fill it in.
+    cmds:
+      - '{{.STEP}} "Image" docker compose build'
+      - '{{.STEP}} "Site" docker compose up --detach --wait'
+      - '{{.STEP}} --done "The site is up"'
+      # Not task prod:ps: after task prod:restore it would take the name of the copy for a service.
+      - '{{.STEP}} --ps "Site" docker compose ps'
+
+  prod:down:
+    desc: 🛑 stop the site; the books and the database stay
+    dir: "{{.PROD_DIR}}"
+    cmds:
+      - '{{.STEP}} "Site off" docker compose down'
+
+  prod:restart:
+    desc: 🔄 restart the site, or one part of it (pass -- worker); a change of .env needs task prod:up
+    dir: "{{.PROD_DIR}}"
+    cmds:
+      - '{{.STEP}} "Restart of the site" docker compose restart {{.CLI_ARGS}}'
+
+  prod:ps:
+    desc: 👀 show what runs
+    dir: "{{.PROD_DIR}}"
+    cmds:
+      - '{{.STEP}} --ps "Site" docker compose ps {{.CLI_ARGS}}'
+
+  prod:logs:
+    desc: 📜 follow the logs, all or of one part (pass -- worker)
+    dir: "{{.PROD_DIR}}"
+    cmds:
+      - '{{.STEP}} --logs "Logs of the site" docker compose logs --follow --timestamps --tail=100 {{.CLI_ARGS}}'
+
+  # The database is copied while nothing writes to it, so the site is away for that time.
+  prod:backup:
+    desc: 💾 copy the database and the files of the books to deploy/prod/backups
+    dir: "{{.PROD_DIR}}"
+    vars:
+      FILE: 'backups/glava-{{now | date "2006-01-02-150405"}}.tar'
+    cmds:
+      - mkdir -p backups && chmod 700 backups
+      - '{{.STEP}} "Site off" docker compose stop'
+      - defer: '{{.STEP}} "Site on" docker compose start --wait'
+      # The size at the end is what the step shows next to its name.
+      - |
+        {{.STEP}} "Copy" sh -ec '
+          docker compose run --rm --no-deps -T web tar --create --directory /data . > "$1.part"
+          mv "$1.part" "$1"
+          du -h "$1"
+        ' sh {{.FILE}}
+
+  prod:restore:
+    desc: ♻️ put a copy back in place of what the site has now (pass -- backups/name.tar)
+    dir: "{{.PROD_DIR}}"
+    prompt: This deletes the database and the files the site has now. Go on?
+    preconditions:
+      - sh: tar --list --file {{.CLI_ARGS | default "/dev/null"}} | grep --quiet '^\./glava\.db$'
+        msg: "Name a copy made by task prod:backup: task prod:restore -- backups/name.tar"
+    cmds:
+      - '{{.STEP}} "Site off" docker compose down'
+      - |
+        {{.STEP}} "Copy back" sh -ec '
+          docker compose run --rm --no-deps -T web \
+            sh -c "find /data -mindepth 1 -delete && tar --extract --directory /data" < "$1"
+        ' sh {{.CLI_ARGS}}
+      - task: prod:up
+
+  # the app
+  app:web:check:
+    desc: ✅ check the format, lint, layers, unused code, types and tests of the app, all at once
+    cmds:
+      - '{{.STEP}} --all "Checks of the app" app:web:format:check app:web:lint app:web:layers app:web:unused app:web:types app:web:test'
+
+  app:web:format:
+    desc: 🎨 format the code and fix what the linter can
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - '{{.STEP}} "Lint" bun run lint --fix'
+      - '{{.STEP}} "Format" bun run format'
+
+  app:web:format:check:
+    desc: 🎨 check the format
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - '{{.STEP}} "Format" bun run format:check'
+
+  app:web:lint:
+    desc: 🔍 lint the code
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - '{{.STEP}} "Lint" bun run lint'
+
+  app:web:layers:
+    desc: 🧱 check that a layer imports only the layers below it
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - '{{.STEP}} "Layers" bun run lint:layers'
+
+  app:web:unused:
+    desc: 🧹 find files, exports and packages that nothing uses
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - '{{.STEP}} "Unused code" bun run lint:unused'
+
+  app:web:types:
+    desc: 🔤 check the types
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - '{{.STEP}} "Types" bun run typecheck'
+
+  app:web:test:
+    desc: 🧪 run the tests, all or those of a file (pass -- tests/reader.test.ts; ffmpeg required)
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - '{{.STEP}} "Tests" bun run test {{.CLI_ARGS | default "./tests"}}'
+
+  # the speech recognition
+  app:asr:build:
     desc: 🎧 build the speech recognition and fetch its models (Rust required)
     dir: "{{.ASR_DIR}}"
     cmds:
-      - sh fetch.sh ../../data/models
-      - cargo build --release --locked
+      - '{{.STEP}} "Models" sh fetch.sh ../../data/models'
+      - '{{.STEP}} "Speech recognition" cargo build --release --locked'
 
-  dev:
-    desc: 🚀 run the app on http://localhost:3100
-    dir: "{{.WEB_DIR}}"
-    dotenv: ["{{.DEV_ENV}}"]
+  app:asr:check:
+    desc: 🔍 check the format of the speech recognition and lint it (task app:asr:build first)
+    dir: "{{.ASR_DIR}}"
+    preconditions:
+      - sh: test -d vendor/tinyasr
+        msg: Run task app:asr:build first.
     cmds:
-      - bun run dev
+      - '{{.STEP}} "Format of the recognition" cargo fmt --check'
+      - '{{.STEP}} "Lint of the recognition" cargo clippy --locked --no-deps -- -D warnings'
 
-  worker:
-    desc: ⏳ run the background jobs, the search for chapters
-    dir: "{{.WEB_DIR}}"
-    dotenv: ["{{.DEV_ENV}}"]
+  app:asr:format:
+    desc: 🎨 format the speech recognition
+    dir: "{{.ASR_DIR}}"
     cmds:
-      - bun run worker
+      - '{{.STEP}} "Format of the recognition" cargo fmt'
 
-  stop:
-    desc: 🛑 stop everything that runs here, in any terminal or in the background
-    cmds:
-      - task: stop:dev
-      - task: stop:worker
-
-  stop:dev:
-    desc: 🛑 stop task dev
-    cmds:
-      - task: kill
-        vars: { NAME: the app, PATTERN: '^bun --bun nuxt dev|^node .*/nuxt dev' }
-
-  stop:worker:
-    desc: 🛑 stop task worker; the job it was at goes on from the same place next time
-    cmds:
-      - task: kill
-        vars: { NAME: the worker, PATTERN: '^bun --watch server/worker\.ts' }
-
-  # Other projects run programs of the same names, so only those started from this folder are stopped.
-  # The kill that is built into Task fails here, hence /bin/kill.
-  kill:
-    internal: true
-    silent: true
-    cmds:
-      - |
-        stopped=""
-        for pid in $(pgrep -f '{{.PATTERN}}'); do
-          case "$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')/" in
-            "{{.ROOT_DIR}}/"*) /bin/kill "$pid" 2>/dev/null && stopped="$stopped $pid" ;;
-          esac
-        done
-        for pid in $stopped; do
-          for i in $(seq 50); do /bin/kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-        done
-        if [ -n "$stopped" ]; then echo "Stopped {{.NAME}}"; else echo "Not running: {{.NAME}}"; fi
-
+  # database
   db:generate:
     desc: 🗃️ write a migration after a change of server/core/schema.ts (pass -- name)
     dir: "{{.WEB_DIR}}"
     cmds:
-      - bun run db:generate --name {{.CLI_ARGS}}
-
-  format:
-    desc: 🎨 format the code and fix what the linter can
-    cmds:
-      - cmd: cd {{.WEB_DIR}} && bun run lint --fix && bun run format
-      - cmd: cd {{.ASR_DIR}} && cargo fmt
-        if: command -v cargo
-
-  # checks
-  check:
-    desc: ✅ check the format, lint, layers, unused code, types and tests of the app, all at once
-    deps: [check:format, check:lint, check:layers, check:unused, check:types, check:test]
-
-  check:format:
-    desc: 🎨 check the format
-    dir: "{{.WEB_DIR}}"
-    cmds:
-      - bun run format:check
-
-  check:lint:
-    desc: 🔍 lint the code
-    dir: "{{.WEB_DIR}}"
-    cmds:
-      - bun run lint
-
-  check:layers:
-    desc: 🧱 check that a layer imports only the layers below it
-    dir: "{{.WEB_DIR}}"
-    cmds:
-      - bun run lint:layers
-
-  check:unused:
-    desc: 🧹 find files, exports and packages that nothing uses
-    dir: "{{.WEB_DIR}}"
-    cmds:
-      - bun run lint:unused
-
-  check:types:
-    desc: 🔤 check the types
-    dir: "{{.WEB_DIR}}"
-    cmds:
-      - bun run typecheck
-
-  check:test:
-    desc: 🧪 run the tests, all or those of a file (pass -- tests/reader.test.ts; ffmpeg required)
-    dir: "{{.WEB_DIR}}"
-    cmds:
-      - bun run test {{.CLI_ARGS | default "./tests"}}
-
-  check:asr:
-    desc: 🎧 check the format of the speech recognition and lint it (task setup:asr first)
-    dir: "{{.ASR_DIR}}"
-    preconditions:
-      - sh: test -d vendor/tinyasr
-        msg: Run task setup:asr first.
-    cmds:
-      - cargo fmt --check
-      - cargo clippy --locked --no-deps -- -D warnings
+      - '{{.STEP}} --open "Migration" bun run db:generate --name {{.CLI_ARGS}}'
 
   # what CI and the git hooks run
   ci:
@@ -147,50 +236,37 @@ tasks:
     cmds:
       - task: repo:check
       - task: security:check
-      - task: check
-      - task: check:asr
-        if: test -d {{.ASR_DIR}}/vendor
-      - cmd: printf '%s\n' '⏭️ apps/asr is not set up here, so only CI checks it'
-        silent: true
-        if: '! test -d {{.ASR_DIR}}/vendor'
-      - cmd: printf '%s\n' '✅ all checks passed'
-        silent: true
+      - task: app:web:check
+      - task: ci:asr
+      - '{{.STEP}} --done "All checks passed"'
+
+  ci:asr:
+    desc: 🎧 check the speech recognition where it is built, elsewhere leave it to GitHub
+    cmds:
+      - task: app:asr:check
+        if: test -d {{.ASR_DIR}}/vendor/tinyasr
+      - cmd: '{{.STEP}} --skip "Speech recognition" "not built here, GitHub checks it"'
+        if: '! test -d {{.ASR_DIR}}/vendor/tinyasr'
 
   ci:staged:
-    desc: ✅ check what the staged changes can break, as the hook does before a commit
+    desc: ✅ check what the staged changes can break, as the hook does before a commit (Docker required)
     cmds:
-      - bash tools/ci/changed.sh staged
+      - '{{.STEP}} --open "Staged changes" bash tools/ci/changed.sh staged'
+      - '{{.STEP}} --done "Staged changes passed"'
 
   ci:pushed:
     desc: ✅ check what the commits to push can break, as the hook does before a push (Docker required)
     cmds:
-      - bash tools/ci/changed.sh pushed
+      - '{{.STEP}} --open "Commits to push" bash tools/ci/changed.sh pushed'
+      - '{{.STEP}} --done "Commits to push passed"'
 
   ci:image:
     desc: 🐳 build the image, start it and scan it for vulnerabilities and secrets (Docker required)
     vars: { IMAGE: "glava:ci" }
     cmds:
-      - docker build --tag {{.IMAGE}} --file deploy/common/docker/web.Dockerfile .
-      - bash tools/ci/smoke.sh {{.IMAGE}}
-      - bash tools/ci/scan.sh image {{.IMAGE}}
-
-  # repository
-  repo:check:
-    desc: 🔍 check the workflows, the scripts, the pinned versions and the compose file (Docker required)
-    cmds:
-      - bash tools/ci/versions.sh
-      - bash tools/ci/actions.sh
-      - cmd: cd {{.PROD_DIR}} && APP_HOST=check AUTH_SECRET=check docker compose config --quiet --no-env-resolution
-
-  repo:hooks:
-    desc: 🪝 install the git hooks
-    cmds:
-      - bun run prepare
-
-  repo:commitlint:
-    desc: 🔍 check a commit message (on stdin, or pass -- --last)
-    cmds:
-      - bun run commitlint {{.CLI_ARGS}}
+      - '{{.STEP}} "Image" docker build --tag {{.IMAGE}} --file deploy/common/docker/web.Dockerfile .'
+      - '{{.STEP}} "Start of the image" bash tools/ci/smoke.sh {{.IMAGE}}'
+      - '{{.STEP}} "Scan of the image" bash tools/ci/scan.sh image {{.IMAGE}}'
 
   # security
   security:check:
@@ -203,67 +279,32 @@ tasks:
   security:secrets:
     desc: 🔒 look for secrets in the staged changes, or in the commits under test in CI
     cmds:
-      - bash tools/ci/scan.sh secrets
+      - '{{.STEP}} "Secrets" bash tools/ci/scan.sh secrets'
 
   security:deps:
     desc: 🔒 look for known vulnerabilities of the dependencies
     cmds:
-      - bash tools/ci/scan.sh deps
+      - '{{.STEP}} "Vulnerabilities" bash tools/ci/scan.sh deps'
 
   security:config:
     desc: 🔒 look for mistakes in the Dockerfile
     cmds:
-      - bash tools/ci/scan.sh config
+      - '{{.STEP}} "Dockerfile" bash tools/ci/scan.sh config'
 
-  # the server: run these there
-  prod:up:
-    desc: 🚢 build and start the site, or update it after a git pull
-    dir: "{{.PROD_DIR}}"
-    preconditions:
-      - sh: test -f .env
-        msg: Copy deploy/prod/.env.example to deploy/prod/.env and fill it in.
+  # repository
+  repo:check:
+    desc: 🔍 check the workflows, the scripts, the pinned versions and the compose file (Docker required)
     cmds:
-      - docker compose up --detach --build --wait
+      - '{{.STEP}} "Pinned versions" bash tools/ci/versions.sh'
+      - '{{.STEP}} "Workflows and scripts" bash tools/ci/actions.sh'
+      - 'APP_HOST=check AUTH_SECRET=check {{.STEP}} "Compose file" docker compose --file {{.PROD_DIR}}/compose.yaml config --quiet --no-env-resolution'
 
-  prod:down:
-    desc: 🛑 stop the site; the books and the database stay
-    dir: "{{.PROD_DIR}}"
+  repo:hooks:
+    desc: 🪝 install the git hooks
     cmds:
-      - docker compose down
+      - '{{.STEP}} "Git hooks" bun run prepare'
 
-  prod:ps:
-    desc: 📊 show what runs
-    dir: "{{.PROD_DIR}}"
+  repo:commitlint:
+    desc: 🔍 check a commit message (on stdin, or pass -- --last)
     cmds:
-      - docker compose ps
-
-  prod:logs:
-    desc: 📜 follow the logs, all or of one part (pass -- worker)
-    dir: "{{.PROD_DIR}}"
-    cmds:
-      - docker compose logs --follow --tail=100 {{.CLI_ARGS}}
-
-  # The database is copied while nothing writes to it, so the site is away for that time.
-  prod:backup:
-    desc: 💾 copy the database and the files of the books to deploy/prod/backups
-    dir: "{{.PROD_DIR}}"
-    vars:
-      FILE: 'backups/glava-{{now | date "2006-01-02-150405"}}.tar'
-    cmds:
-      - mkdir -p backups && chmod 700 backups
-      - docker compose stop
-      - defer: docker compose start --wait
-      - docker compose run --rm --no-deps -T web tar --create --directory /data . > {{.FILE}}.part
-      - mv {{.FILE}}.part {{.FILE}}
-
-  prod:restore:
-    desc: ♻️ put a copy back in place of what the site has now (pass -- backups/name.tar)
-    dir: "{{.PROD_DIR}}"
-    prompt: This deletes the database and the files the site has now. Go on?
-    preconditions:
-      - sh: tar --list --file {{.CLI_ARGS | default "/dev/null"}} | grep --quiet '^\./glava\.db$'
-        msg: "Name a copy made by task prod:backup: task prod:restore -- backups/name.tar"
-    cmds:
-      - docker compose down
-      - docker compose run --rm --no-deps -T web sh -c 'find /data -mindepth 1 -delete && tar --extract --directory /data' < {{.CLI_ARGS}}
-      - task: prod:up
+      - '{{.STEP}} "Commit message" bun run commitlint {{.CLI_ARGS}}'

@@ -6,6 +6,7 @@ import { cn } from '~/lib/cn'
 import { t } from '~/lib/i18n'
 
 const props = defineProps<{ label: string; maxSide: number; class?: string }>()
+const emit = defineEmits<{ upload: [isGoing: boolean] }>()
 const image = defineModel<string | null | undefined>({ required: true })
 
 const {
@@ -14,6 +15,10 @@ const {
    run: upload,
 } = useAction(async (file: File) => {
    image.value = await uploadImage(file, props.maxSide)
+})
+
+watch(busy, (isGoing) => {
+   emit('upload', isGoing)
 })
 
 async function pick(event: Event): Promise<void> {
@@ -35,7 +40,7 @@ async function pick(event: Event): Promise<void> {
             class="absolute inset-0 grid cursor-pointer place-items-center text-muted transition focus-within:outline-2 focus-within:outline-primary"
             :class="
                image &&
-               'bg-ink/45 text-white opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100'
+               'bg-shade/45 text-white opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100'
             "
          >
             <span class="sr-only">{{ label }}</span>

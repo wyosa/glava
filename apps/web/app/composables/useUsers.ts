@@ -10,16 +10,14 @@ export function useUsers() {
    const cache = useQueryCache()
    const onSettled = async () => cache.invalidateQueries({ key })
 
-   const {
-      data: users,
-      error,
-      refetch,
-   } = useQuery({
+   const { data, error, refetch } = useQuery({
       key,
       query: async () => {
-         const { users: list } = await authClient.admin.listUsers({ query: { limit: 500, sortBy: 'createdAt' } })
+         // The newest come first: those who wait for an answer are among them.
+         const query = { limit: 500, sortBy: 'createdAt', sortDirection: 'desc' } as const
+         const { users, total } = await authClient.admin.listUsers({ query })
          // The types of the plugin leave out the fields we have added.
-         return list as ((typeof list)[number] & { approved: boolean })[]
+         return { users: users as ((typeof users)[number] & { approved: boolean })[], total }
       },
    })
    const setRole = useMutation({
@@ -36,5 +34,7 @@ export function useUsers() {
       mutation: async (id: string) => parseResponse(api.people[':id'].approval.$put({ param: { id } })),
       onSettled,
    })
-   return { users, error, refetch, setRole, setBan, approve }
+   const users = computed(() => data.value?.users)
+   const total = computed(() => data.value?.total)
+   return { users, total, error, refetch, setRole, setBan, approve }
 }

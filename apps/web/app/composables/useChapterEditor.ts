@@ -5,7 +5,7 @@ import { parseResponse } from 'hono/client'
 import { useRefreshBooks } from '~/composables/useBooks'
 import { api } from '~/lib/api'
 import { t } from '~/lib/i18n'
-import { inBook, trackAt, tracksOf } from '~/lib/timeline'
+import { inBook, soundOf, trackAt, tracksOf } from '~/lib/timeline'
 
 const ASK_EVERY = 3000
 
@@ -19,7 +19,7 @@ export interface EditedChapter {
 export function useChapterEditor(book: Book) {
    const refreshBooks = useRefreshBooks()
    const param = { id: book.id }
-   const tracks = tracksOf(book.files.filter(({ type }) => type === 'audio'))
+   const tracks = tracksOf(soundOf(book))
 
    const {
       data: state,
@@ -32,7 +32,8 @@ export function useChapterEditor(book: Book) {
       // The first answer fills the editor, so it must not be the one of the last visit.
       gcTime: 0,
    })
-   const chapters = ref<EditedChapter[]>([])
+   // Every change makes a new list, so that save knows whether the one it has sent is still the last.
+   const chapters = shallowRef<EditedChapter[]>([])
    const isChanged = ref(false)
    let lastKey = 0
 
@@ -66,11 +67,8 @@ export function useChapterEditor(book: Book) {
 
    function add(time: number): void {
       lastKey += 1
-      chapters.value.push({
-         key: lastKey,
-         title: t('chapters.numbered', { n: chapters.value.length + 1 }),
-         time: Math.round(time),
-      })
+      const title = t('chapters.numbered', { n: chapters.value.length + 1 })
+      chapters.value = [...chapters.value, { key: lastKey, title, time: Math.round(time) }]
       isChanged.value = true
    }
 
@@ -90,12 +88,13 @@ export function useChapterEditor(book: Book) {
 
    const { mutateAsync: save } = useMutation({
       mutation: async (publish: boolean) => {
+         const sent = chapters.value
          const list = sorted.value.flatMap(({ title, time }) => {
             const track = trackAt(tracks, time)
             return track === undefined ? [] : [{ fileId: track.id, startMs: time - track.start, title }]
          })
          await parseResponse(api.editor.books[':id'].chapters.$put({ param, json: { chapters: list, publish } }))
-         isChanged.value = false
+         isChanged.value = chapters.value !== sent
       },
       onSettled: async () => Promise.all([refetch(), refreshBooks()]),
    })

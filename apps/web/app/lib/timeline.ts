@@ -25,6 +25,11 @@ export interface Segment {
    end: number
 }
 
+// soundOf is the recording of a book, file after file. Another recording has other ids.
+export const soundOf = <File extends { type: string }>({ files }: { files: File[] }): File[] =>
+   files.filter(({ type }) => type === 'audio')
+export const idsOf = (files: { id: string }[]): string => files.map(({ id }) => id).join()
+
 // How far the buttons beside «Play» go.
 export const SKIP = 15_000
 // A chapter that starts this close to the beginning of a file is the beginning.

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { Book } from '~/lib/types'
+import { IconBook, IconCheck } from '@tabler/icons-vue'
+import AppButton from '~/components/ui/AppButton.vue'
 import AppSheet from '~/components/ui/AppSheet.vue'
 import AppSwitch from '~/components/ui/AppSwitch.vue'
 import { useBookMarks } from '~/composables/useBooks'
-import { textsOf, textTitle } from '~/lib/bookTexts'
-import { count } from '~/lib/format'
+import { textsOf, textTitle, usualText } from '~/lib/bookTexts'
+import { count, percentRead } from '~/lib/format'
 import { t } from '~/lib/i18n'
 
 // Asks which text of the book to read: another translation, another edition or a volume.
@@ -14,13 +16,15 @@ const { chooseText } = useBookMarks()
 
 const chosenId = computed(() => book.progress?.chosenTextId ?? null)
 const isKept = ref(false)
+const pickedId = ref<string>()
 watch(open, () => {
    isKept.value = chosenId.value !== null
+   pickedId.value = usualText(book)?.id
 })
 
 const texts = computed(() =>
    textsOf(book).map((text) => {
-      const percent = Math.round((book.progress?.texts.find(({ fileId }) => fileId === text.id)?.percent ?? 0) * 100)
+      const percent = percentRead(book.progress?.texts.find(({ fileId }) => fileId === text.id)?.percent ?? 0)
       return {
          id: text.id,
          title: textTitle(text),
@@ -47,32 +51,37 @@ function keep(isOn: boolean): void {
    }
 }
 
-async function read(textId: string): Promise<void> {
-   if (isKept.value) {
-      choose(textId)
+async function read(): Promise<void> {
+   const text = pickedId.value
+   if (isKept.value && text !== undefined) {
+      choose(text)
    }
-   await navigateTo({ name: 'read-id', params: { id: book.id }, query: { text: textId } })
+   await navigateTo({ name: 'read-id', params: { id: book.id }, query: { text } })
 }
 </script>
 
 <template>
    <AppSheet v-model:open="open" :title="t('texts.which')">
-      <ul class="space-y-2">
-         <li v-for="{ id, title, isLast, facts } in texts" :key="id">
-            <button
-               type="button"
-               class="w-full rounded-2xl border-2 px-4 py-3 text-left transition hover:bg-surface"
-               :class="isLast ? 'border-primary' : 'border-line'"
-               :autofocus="isLast"
-               @click="read(id)"
-            >
+      <RadioGroupRoot v-model="pickedId" :aria-label="t('texts.which')" class="space-y-2">
+         <RadioGroupItem
+            v-for="{ id, title, isLast, facts } in texts"
+            :key="id"
+            :value="id"
+            class="flex w-full items-center gap-3 rounded-2xl border-2 border-line px-4 py-3 text-left transition hover:bg-surface data-[state=checked]:border-primary"
+            :autofocus="id === pickedId"
+         >
+            <span class="min-w-0 flex-1">
                <span v-if="isLast" class="block text-xs font-semibold text-primary">{{ t('texts.last') }}</span>
                <span class="line-clamp-2 font-medium wrap-anywhere">{{ title }}</span>
                <span v-if="facts.length > 0" class="block text-sm text-muted">{{ facts.join(' · ') }}</span>
-            </button>
-         </li>
-      </ul>
+            </span>
+            <RadioGroupIndicator><IconCheck class="size-5 text-primary" /></RadioGroupIndicator>
+         </RadioGroupItem>
+      </RadioGroupRoot>
       <AppSwitch :model-value="isKept" :label="t('texts.keep')" class="mt-3" @update:model-value="keep" />
       <p class="text-sm text-muted">{{ t('texts.keepHint') }}</p>
+      <template #footer>
+         <AppButton size="lg" class="w-full" @click="read"><IconBook />{{ t('book.read') }}</AppButton>
+      </template>
    </AppSheet>
 </template>

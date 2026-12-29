@@ -2,14 +2,15 @@ import type { SignedIn } from '../../core/access'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { AUTHOR_ROLES } from '../../../shared/books'
+import { AUTHOR_ROLES, HOLDINGS } from '../../../shared/books'
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import { allow } from '../../core/access'
 import { found } from '../../core/errors'
 import { newId } from '../../core/id'
+import { part } from '../../core/parts'
 import { imageAddress } from '../../core/pictures'
 import { deleteBookFiles } from '../files/service'
-import { browseCards, readAuthor, readBook, readSeries } from './service'
+import { browseCards, countHoldings, readAuthor, readBook, readSeries } from './service'
 import {
    deleteAuthor,
    deleteBook,
@@ -42,18 +43,23 @@ const book = z.object({
    genres: z.array(name).max(30),
 })
 
+const wish = z.object({
+   search: z.string().optional(),
+   genre: z.string().optional(),
+   author: z.string().optional(),
+   files: z.enum(HOLDINGS).optional(),
+})
+
 const staff = allow('admin', 'editor')
 
 export const catalog = new Hono<SignedIn>()
-   .get(
-      '/books',
-      allow(),
-      zValidator(
-         'query',
-         z.object({ search: z.string().optional(), genre: z.string().optional(), author: z.string().optional() }),
-      ),
-      (c) => c.json(browseCards(c.get('user').id, c.req.valid('query'))),
-   )
+   .get('/catalog', allow(), zValidator('query', wish.extend(part.shape)), (c) => {
+      const { from, ...wanted } = c.req.valid('query')
+      return c.json(browseCards(c.get('user').id, wanted, { from }))
+   })
+   .get('/catalog/files', staff, (c) => c.json(countHoldings()))
+   // An older version of the app asks for all the books at once.
+   .get('/books', allow(), zValidator('query', wish), (c) => c.json(browseCards(c.get('user').id, c.req.valid('query')).books))
    .post('/books', staff, zValidator('json', book), (c) => {
       const id = newId()
       saveBook(id, c.req.valid('json'))
@@ -72,7 +78,9 @@ export const catalog = new Hono<SignedIn>()
    })
 
    .get('/authors', allow(), (c) => c.json(listAuthors()))
-   .get('/authors/:id', allow(), (c) => c.json(readAuthor(c.get('user').id, c.req.param('id'))))
+   .get('/authors/:id', allow(), zValidator('query', part), (c) =>
+      c.json(readAuthor(c.get('user').id, c.req.param('id'), c.req.valid('query'))),
+   )
    .put('/authors/:id', staff, zValidator('json', z.object({ name, photo: image, bio: z.string().trim().max(5000) })), (c) => {
       found(findAuthor(c.req.param('id')))
       updateAuthor(c.req.param('id'), c.req.valid('json'))
@@ -85,7 +93,9 @@ export const catalog = new Hono<SignedIn>()
 
    .get('/genres', allow(), (c) => c.json(listGenres()))
    .get('/series', staff, (c) => c.json(listSeries()))
-   .get('/series/:id', allow(), (c) => c.json(readSeries(c.get('user').id, c.req.param('id'))))
+   .get('/series/:id', allow(), zValidator('query', part), (c) =>
+      c.json(readSeries(c.get('user').id, c.req.param('id'), c.req.valid('query'))),
+   )
    .put('/:kind{genres|series}/:id', staff, zValidator('json', z.object({ name })), (c) => {
       renameNamed(c.req.param('kind') as 'genres' | 'series', c.req.param('id'), c.req.valid('json').name)
       return c.json({})

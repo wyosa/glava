@@ -114,7 +114,7 @@ const pull = watchPull(
 
 // foliate forgets a jump that another one overtakes, so whoever waits for it is let go here.
 let overtake = () => {}
-async function travel(jump: Promise<unknown>): Promise<void> {
+async function travel(jump: Promise<unknown> | undefined): Promise<void> {
    overtake()
    await Promise.race([
       jump,
@@ -213,17 +213,6 @@ function onScroll(): void {
    }
 }
 
-// Turning to the next chapter and a jump look the same to foliate.
-let jumps = 0
-async function jumpTo(go: () => Promise<unknown>): Promise<void> {
-   jumps += 1
-   try {
-      await travel(go())
-   } finally {
-      jumps -= 1
-   }
-}
-
 // The word that was looked for stays marked in its section.
 let marked: Span | undefined
 function mark(span: Span | undefined): void {
@@ -253,7 +242,6 @@ function onRelocate({ cfi: at, fraction, section, tocItem, range }: Relocation):
       href: tocItem?.href ?? undefined,
       section: section.current,
       isLayout: reason === 'anchor',
-      isJump: jumps > 0,
       letters: range && !view?.isFixedLayout ? lettersOf(section.current, range) : undefined,
    })
    if (reason === 'scroll') {
@@ -377,17 +365,19 @@ onBeforeUnmount(() => {
    view = undefined
 })
 
-watch([() => look, width, height], applyLook, { deep: true })
+// The brightness is a veil over the book, and nothing has to be laid out anew for it.
+const layout = computed(() => JSON.stringify({ ...look, brightness: 0 }))
+watch([layout, width, height], applyLook)
 useEventListener(window, 'keydown', onKey)
 
 let sections: Promise<ReadSection[]> | undefined
 
 defineExpose({
-   goTo: async (target: string) => jumpTo(async () => view?.goTo(target)),
-   goToPlace: async (place: TextPlace) => jumpTo(async () => view?.renderer.goTo(placeTarget(place))),
+   goTo: async (target: string) => travel(view?.goTo(target)),
+   goToPlace: async (place: TextPlace) => travel(view?.renderer.goTo(placeTarget(place))),
    goToWord: async (span: Span) => {
       mark(span)
-      await jumpTo(async () => view?.renderer.goTo({ index: span.section, anchor: (doc) => rangeOf(doc, span) }))
+      await travel(view?.renderer.goTo({ index: span.section, anchor: (doc) => rangeOf(doc, span) }))
    },
    unmark: () => mark(undefined),
    // The whole text, for the search. It is read once, when somebody looks for something.
@@ -402,7 +392,7 @@ defineExpose({
       const { renderer } = view
       const at = sectionAt(pages, screen)
       const last = (pages.sections[at.section] ?? 1) - 1
-      await jumpTo(async () =>
+      await travel(
          renderer.goTo({
             index: at.section,
             // The height of a chapter is known only when it is open.

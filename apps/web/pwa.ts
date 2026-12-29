@@ -17,7 +17,6 @@ const iphones = [
 
 export const appHead = {
    meta: [
-      { name: 'theme-color', content: '#ffffff' },
       { name: 'mobile-web-app-capable', content: 'yes' },
       { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
    ],
@@ -82,11 +81,11 @@ export const pwa: Partial<ModuleOptions> = {
             },
          },
          {
-            // What the shell needs to open a book: who the person is, the lists and the books they have seen. The server
-            // always has the first word. app/lib/caches.ts knows these names too.
+            // What the shell needs to open a book: who the person is, the lists as far as they have come and the books they
+            // have seen. The server always has the first word. app/lib/caches.ts knows these names too.
             urlPattern: ({ url }) =>
-               url.search === '' &&
-               /^\/api\/(?:auth\/get-session|genres|authors|books(?:\/[\w-]+)?|my\/books(?:\/[\w-]+\/links\/[\w-]+)?)$/.test(
+               /^(?:\?from=\d+)?$/.test(url.search) &&
+               /^\/api\/(?:auth\/get-session|genres|authors|catalog|books\/[\w-]+|my\/(?:books(?:\/[\w-]+\/links\/[\w-]+)?|shelves(?:\/\w+)?))$/.test(
                   url.pathname,
                ),
             handler: 'NetworkFirst',

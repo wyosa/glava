@@ -2,6 +2,7 @@ import type { Book, Paginator, TocItem } from 'foliate-js/view.js'
 import type { LetterSpan } from '../../shared/links'
 import { t } from '~/lib/i18n'
 import { count, numberText } from './format'
+import { sum } from './numbers'
 
 interface Chapter {
    title: string
@@ -33,8 +34,6 @@ export interface Place {
    isEnd: boolean
    // The page has moved by itself, after a turn of the phone or a change of the look.
    isLayout: boolean
-   // A link, a line of the contents or the slider has brought here, not a turn of a page.
-   isJump: boolean
    // What part of the text is on the screen; a page of pictures has none.
    letters?: LetterSpan
 }
@@ -43,7 +42,6 @@ const BYTES_ON_SCREEN = 3000
 // The last line may stop this many pixels before the end.
 const NEAR = 2
 
-const sum = (numbers: number[]) => numbers.reduce((total, n) => total + n, 0)
 const isAside = (section: Book['sections'][number] | undefined) => section?.linear === 'no'
 
 export const screensOf = ({ sections }: BookPages) => sum(sections)
@@ -88,7 +86,8 @@ export function restText(pages: BookPages, screen: number): string {
 const titleOf = (label: string) =>
    /^(?:\d+|[IVXLC]+)\.?$/.test(label) ? t('chapters.numbered', { n: label.replace('.', '') }) : label
 
-const linesOf = (items: TocItem[], depth = 0): { label: string; href: string | null; depth: number }[] =>
+// linesOf is the contents of the book as one list.
+export const linesOf = (items: TocItem[], depth = 0): { label: string; href: string | null; depth: number }[] =>
    items.flatMap(({ label, href, subitems }) => [
       { label: label.replaceAll(/\s+/g, ' ').trim(), href, depth },
       ...linesOf(subitems ?? [], depth + 1),

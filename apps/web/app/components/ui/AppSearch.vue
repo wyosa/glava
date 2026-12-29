@@ -13,7 +13,7 @@ const value = defineModel<string>({ required: true })
       role="search"
       :class="
          cn(
-            'group flex h-11 items-center gap-2 rounded-3xl bg-surface pr-1 pl-3 transition focus-within:bg-white focus-within:shadow-field md:h-10 md:rounded-xl',
+            'group flex h-11 items-center gap-2 rounded-3xl bg-surface pr-1 pl-3 transition focus-within:bg-panel focus-within:shadow-field md:h-10 md:rounded-xl',
             props.class,
          )
       "

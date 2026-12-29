@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/wix-madefor-text/wght.css';
 
-/* The tokens are measured on the screenshots of ./design; primary and navy are the book and the word of the logo. */
+/* primary and navy are the book and the word of the logo. */
 @theme {
    --font-sans: 'Wix Madefor Text Variable', system-ui, sans-serif;
 
@@ -12,6 +12,11 @@
    --color-soft: #e6eef9;
    --color-primary: #2a62af;
    --color-primary-strong: #1a4a94;
+   /* The same blue under white words. In the dark the words take a lighter one, and white would be lost on it. */
+   --color-fill: #2a62af;
+   --color-fill-strong: #1a4a94;
+   --color-fill-danger: #e5243b;
+   --color-focus: #0a1e78;
    --color-navy: #0a1e78;
    --color-accent: #f04e16;
    --color-accent-soft: #ffede3;
@@ -20,23 +25,71 @@
    --color-reading: #f09000;
    --color-done: #53a98c;
 
-   /* The reader: data-theme on the document changes them. */
+   /* What lies over a picture is as dark in every theme, a veil lies over the page under a window. A dim is gray and light:
+      the page only steps back for a moment. */
+   --color-shade: #14182e;
+   --color-veil: rgb(20 24 46 / 0.4);
+   --color-dim: rgb(0 0 0 / 0.35);
+
+   /* A page, what opens over it, and what is lifted from a surface. data-theme on the document changes the colours: the app
+      has light and night, the reader has light, sepia, gray and dark. */
    --color-page: #ffffff;
    --color-panel: #ffffff;
+   --color-raised: #ffffff;
    --color-page-ink: #14182e;
    --color-knob: var(--color-primary);
 
-   --shadow-float: 0 4px 24px rgb(20 24 46 / 0.12);
-   --shadow-field: 0 1px 8px rgb(20 24 46 / 0.12);
-   --shadow-book: 0 1px 2px rgb(20 24 46 / 0.16), 0 8px 16px -4px rgb(20 24 46 / 0.24);
-   --shadow-book-raised: 0 1px 3px rgb(20 24 46 / 0.16), 0 10px 20px -5px rgb(20 24 46 / 0.28);
+   --shadow-float: 0 4px 24px rgb(var(--cast) / calc(0.12 * var(--cast-depth)));
+   --shadow-field: 0 1px 8px rgb(var(--cast) / calc(0.12 * var(--cast-depth)));
+   --shadow-book:
+      0 1px 2px rgb(var(--cast) / calc(0.16 * var(--cast-depth))),
+      0 8px 16px -4px rgb(var(--cast) / calc(0.24 * var(--cast-depth)));
+   --shadow-book-raised:
+      0 1px 3px rgb(var(--cast) / calc(0.16 * var(--cast-depth))),
+      0 10px 20px -5px rgb(var(--cast) / calc(0.28 * var(--cast-depth)));
    --container-page: 96rem;
 }
 
 @layer base {
    html {
-      @apply bg-white font-sans text-ink antialiased;
+      @apply bg-page font-sans text-ink antialiased;
       -webkit-tap-highlight-color: transparent;
+      color-scheme: light;
+
+      /* The colour of the shadows and how much deeper they are than on white. */
+      --cast: 20 24 46;
+      --cast-depth: 1;
+   }
+
+   /* The app at night, and what the dark themes of the reader share with it. */
+   [data-theme='night'],
+   [data-theme='gray'],
+   [data-theme='dark'] {
+      color-scheme: dark;
+
+      --cast: 0 0 0;
+      --cast-depth: 3;
+
+      --color-ink: #e8e9f1;
+      --color-muted: #a0a5bd;
+      --color-line: #2e3344;
+      --color-surface: #242835;
+      --color-soft: #1f2d49;
+      --color-primary: #8ab4f8;
+      --color-primary-strong: #b1cdfb;
+      --color-fill: #2f6cc0;
+      --color-fill-strong: #3b7bcb;
+      --color-focus: #8ab4f8;
+      --color-accent: #ff8152;
+      --color-accent-soft: #3a2018;
+      --color-danger: #ff6b7a;
+      --color-want: #ff5a6b;
+      --color-veil: rgb(0 0 0 / 0.6);
+      --color-dim: rgb(0 0 0 / 0.5);
+      --color-page: #0f1117;
+      --color-panel: #1a1d27;
+      --color-raised: #383e50;
+      --color-page-ink: #e8e9f1;
    }
 
    [data-theme='sepia'] {
@@ -78,7 +131,7 @@
 }
 
 @utility glass {
-   @apply border border-black/8 bg-white/75 shadow-float backdrop-blur-xl;
+   @apply border border-ink/8 bg-panel/75 shadow-float backdrop-blur-xl;
 }
 
 @layer components {
@@ -104,7 +157,7 @@
    .popover {
       transform-origin: var(--reka-popper-transform-origin);
       filter: drop-shadow(0 0 1px color-mix(in srgb, var(--color-page-ink) 40%, transparent))
-         drop-shadow(0 8px 20px rgb(20 24 46 / 0.18));
+         drop-shadow(0 8px 20px rgb(var(--cast) / calc(0.18 * var(--cast-depth))));
    }
 
    .popover[data-state='open'] {

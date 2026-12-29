@@ -8,9 +8,16 @@ import { useUntoldPages } from '~/composables/useUntoldPages'
 import { api } from '~/lib/api'
 import { authClient } from '~/lib/auth'
 
+// Whose books and places are on this device.
+const OWNER = 'owner'
+
 export const sessionQuery = {
    key: ['session'],
-   query: async () => authClient.getSession(),
+   query: async () => {
+      const session = await authClient.getSession()
+      await handOver(session?.user.id)
+      return session
+   },
    staleTime: 60_000,
 }
 
@@ -19,14 +26,36 @@ export const providersQuery = {
    query: async () => parseResponse(api.providers.$get()),
 }
 
+// handOver clears the device when another person has come to it. A session may end by itself, without signOut, and then the
+// books, the answers and the untold places of the one before are still here: they must not go to another account.
+async function handOver(userId: string | undefined): Promise<void> {
+   const owner = localStorage.getItem(OWNER)
+   if (userId === undefined || userId === owner) {
+      return
+   }
+   if (owner !== null) {
+      await useSaved().removePersonal()
+   }
+   localStorage.setItem(OWNER, userId)
+   if (owner !== null) {
+      // The stores of this page still remember the other person. Nothing goes on until the app starts anew.
+      window.location.reload()
+      await new Promise(() => {})
+   }
+}
+
 // The guard of the routes runs outside components, so it reads the same cached answer through the cache.
-// Without a connection nobody knows whether the person has signed in, so it throws instead of saying «no».
+// Without a connection the last answer holds. If there is none, nobody knows whether the person has signed in, so it throws
+// instead of saying «no».
 export async function loadSession() {
    const cache = useQueryCache()
-   const state = await cache.refresh(cache.ensure(sessionQuery)).catch(() => {
+   const entry = cache.ensure(sessionQuery)
+   await cache.refresh(entry).catch(() => undefined)
+   const { data } = entry.state.value
+   if (data === undefined) {
       throw createError({ statusCode: 503, statusMessage: 'No connection', fatal: true })
-   })
-   return state.data
+   }
+   return data
 }
 
 export function useSession() {

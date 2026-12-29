@@ -47,7 +47,7 @@ const isFirst = (i: number) => found.value[i]?.chapter !== '' && found.value[i]?
 <template>
    <div>
       <div class="sticky top-0 z-10 bg-panel pb-2">
-         <!-- White is not a colour of a dark page. -->
+         <!-- The window is a panel itself, so the field stays apart from it in the focus too. -->
          <AppSearch v-model="query" :label="t('reader.search')" autofocus class="focus-within:bg-surface" />
          <p class="mt-2 text-sm opacity-60" role="status">{{ summary }}</p>
       </div>

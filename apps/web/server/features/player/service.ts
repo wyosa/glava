@@ -2,7 +2,7 @@ import type { Command, Device, Message, Place, Playback } from '../../../shared/
 import type { TextAnswer, TextNews } from '../library/service'
 import { PING_EVERY, SILENCE, TELL_EVERY } from '../../../shared/player'
 import { refusal } from '../../core/errors'
-import { findPlace, linksToRead, saveAudioPosition, saveTextPosition } from '../library/service'
+import { findPlace, hasRecording, linksToRead, saveAudioPosition, saveTextPosition } from '../library/service'
 import { findPlayer, savePlayer } from './store'
 
 // A device that leaves without a goodbye, a phone that fell asleep for one, misses two pings.
@@ -146,14 +146,20 @@ export function markAlive(userId: string, deviceId: string): void {
    }
 }
 
+// isLate: the word is from the time without a network, and it is not about what the device holds now.
+const isLate = (held: Held | null, deviceId: string, { age, bookId }: Report): boolean =>
+   age > 0 && (held?.device?.id !== deviceId || held.bookId !== bookId)
+
 // saveLate takes in what a device heard without a network. It says whether that is now the last place of the person: they
-// may have listened elsewhere since, and then only another book can gain by it.
-function saveLate(userId: string, held: Held | null, { age, ...news }: Report): boolean {
+// may have listened elsewhere since, or to another book, and then only that other book can gain by it.
+function saveLate(userId: string, deviceId: string, held: Held | null, { age, ...news }: Report): boolean {
    const at = Date.now() - age
    if (at <= (lastPlace(userId, news.bookId)?.at ?? 0)) {
       return false
    }
-   const isLast = held === null || (!held.isPlaying && held.at <= at)
+   // What a device said before it lost the network does not count against its own later word.
+   const isOver = held !== null && (!held.isPlaying || held.device?.id === deviceId)
+   const isLast = held === null || (isOver && held.at <= at)
    if (!isLast && held.bookId !== news.bookId) {
       saveAudioPosition(userId, news.bookId, { ...news, at: new Date(at) })
    }
@@ -180,18 +186,18 @@ function isHeard(held: Held | null, deviceId: string, { n, claims }: Report): bo
    return held.device.id === deviceId ? n > held.n : claims
 }
 
-// placeOf is where the sound is from now on: at the place the device names, or at the one the person stopped at.
+// placeOf is where the sound is from now on: at the place the device names, or at the one the person stopped at. The room
+// may remember a recording that somebody has replaced since.
 function placeOf(userId: string, room: Room, { bookId, fileId, ms, continues }: Report): Place {
    const last = room.held?.bookId === bookId ? reached(room) : lastPlace(userId, bookId)
-   return { bookId, fileId, ms, ...(continues && last) }
+   return continues && last !== undefined && hasRecording(bookId, last.fileId) ? last : { bookId, fileId, ms }
 }
 
 // report takes in what a device says about its sound and answers with what is true for all of them.
 export function report(userId: string, deviceId: string, news: Report): Playback | null {
    const room = roomOf(userId)
    const { held } = room
-   const isLate = news.age > 0 && held?.device?.id !== deviceId
-   if (!isHeard(held, deviceId, news) || (isLate && !saveLate(userId, held, news))) {
+   if (!isHeard(held, deviceId, news) || (isLate(held, deviceId, news) && !saveLate(userId, deviceId, held, news))) {
       return show(held)
    }
 
@@ -214,12 +220,11 @@ export function saveReading(userId: string, bookId: string, news: TextNews): Tex
    const room = roomOf(userId)
    const held = room.held?.bookId === bookId ? room.held : null
    if (held?.isPlaying === true && linksToRead(bookId, news).length > 0) {
-      return { isTaken: false, voice: null }
+      return { isTaken: false }
    }
    const answer = saveTextPosition(userId, bookId, news)
-   const { voice } = answer
-   if (held !== null && voice !== null) {
-      hold(room, { ...held, ...voice, device: null, sleep: null, at: Date.now() })
+   if (held !== null && answer.isTaken && answer.voice !== null) {
+      hold(room, { ...held, ...answer.voice, device: null, sleep: null, at: Date.now() })
    }
    return answer
 }

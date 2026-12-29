@@ -10,7 +10,7 @@ import { findChapters } from '../server/features/chapters/find'
 import { checkMatches } from '../server/features/chapters/guess'
 import { isAnnouncement, matchEditions } from '../server/features/chapters/match'
 import { findLastJob, insertJob, insertPhrase, listChapters, updateJob } from '../server/features/chapters/store'
-import { register, send } from './client'
+import { addBook, register } from './client'
 import { playModel } from './model'
 
 const WORDS_IN_PHRASE = 8
@@ -69,9 +69,7 @@ function bookOf(texts: string[][]): Uint8Array {
 
 test('chapters nobody announces are found by the text of another translation, without the model', async () => {
    const { cookie } = await register('matching editor', 'editor')
-   const card = { title: 'Книга', description: '', cover: null, age: null, year: null, language: null, series: null }
-   const made = await send('POST', '/books', { cookie, body: { ...card, authors: [], genres: [] } })
-   const { id: bookId } = (await made.json()) as { id: string }
+   const bookId = await addBook(cookie, { title: 'Книга' })
    const folder = join(process.env.DATA_DIR ?? '', 'books')
    mkdirSync(folder, { recursive: true })
    writeFileSync(join(folder, 'matching.epub'), bookOf(chapters))

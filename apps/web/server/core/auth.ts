@@ -127,8 +127,9 @@ export const auth = betterAuth({
    },
    onAPIError: { errorURL: `${env.appUrl}/login` },
    session: { expiresIn: 60 * 60 * 24 * 90 },
-   // Names, pictures and handles change through our own route, which checks them.
-   disabledPaths: ['/update-user', '/admin/update-user'],
+   // Names, pictures and handles change through our own route, which checks them. Nobody is removed, only banned: the open
+   // invites of a removed admin would pass for those of the server.
+   disabledPaths: ['/update-user', '/admin/update-user', '/admin/remove-user'],
    advanced: { database: { generateId: newId } },
    telemetry: { enabled: false },
 })

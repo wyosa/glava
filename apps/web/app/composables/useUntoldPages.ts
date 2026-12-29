@@ -55,10 +55,11 @@ export const useUntoldPages = defineStore('untold-pages', () => {
    }
 
    // The answer changes the book this device knows, so that the player starts from the page at once.
-   function apply({ bookId, textId, cfi, percent, at }: Page, voice: { fileId: string; ms: number } | null): void {
+   // The time is the one of the server: by a clock that runs ahead every page of another device would look old.
+   function apply({ bookId, textId, cfi, percent }: Page, voice: { fileId: string; ms: number } | null, updatedAt: string): void {
       const book = cache.getQueryData<Book>(bookQuery(bookId).key)
       if (book?.progress && textId !== undefined) {
-         const read = { fileId: textId, cfi, section: null, at: null, percent, updatedAt: new Date(at).toISOString() }
+         const read = { fileId: textId, cfi, section: null, at: null, percent, updatedAt }
          // A book kept for offline by an older version of the app has no list of them.
          const known = (book.progress as Partial<typeof book.progress>).texts ?? []
          const texts = [...known.filter(({ fileId }) => fileId !== textId), read]
@@ -72,11 +73,11 @@ export const useUntoldPages = defineStore('untold-pages', () => {
       const { at, bookId, ...json } = page
       const age = Math.max(0, Date.now() - at)
       try {
-         const { isTaken, voice } = await parseResponse(
+         const answer = await parseResponse(
             api.my.books[':id'].text.$put({ param: { id: bookId }, json: { ...json, age } }, { init: { keepalive: true } }),
          )
-         if (isTaken) {
-            apply(page, voice)
+         if (answer.isTaken) {
+            apply(page, answer.voice, answer.updatedAt)
          }
       } catch (reason) {
          // Without a connection it waits; after a refusal the book is gone.

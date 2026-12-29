@@ -45,7 +45,7 @@ function change(by: number): void {
             :key="speed"
             type="button"
             class="h-9 rounded-full text-sm font-semibold tabular-nums transition"
-            :class="player.speed === speed ? 'bg-primary text-white' : 'bg-surface hover:bg-soft'"
+            :class="player.speed === speed ? 'bg-fill text-white' : 'bg-surface hover:bg-soft'"
             :aria-pressed="player.speed === speed"
             @click="player.setSpeed(speed)"
          >

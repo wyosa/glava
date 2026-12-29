@@ -14,7 +14,7 @@ defineEmits<{ retry: [] }>()
    <div :class="cn('grid place-items-center gap-4 py-24 text-center text-muted', props.class)">
       <template v-if="error">
          <p role="alert">{{ errorText(error) }}</p>
-         <AppButton variant="soft" @click="$emit('retry')">{{ t('common.retry') }}</AppButton>
+         <AppButton type="button" variant="soft" @click="$emit('retry')">{{ t('common.retry') }}</AppButton>
       </template>
       <IconLoader2 v-else class="size-8 animate-spin" :aria-label="t('common.loading')" />
    </div>

@@ -8,15 +8,20 @@ import { t } from '~/lib/i18n'
 // The scale is the chapter: on the scale of a book of twenty hours a finger cannot hit the right minute.
 const player = usePlayer()
 const showsLeft = useLocalStorage('player-shows-left', true)
-const dragged = ref<number>()
+// The sound goes on under the finger and may come to the next chapter; the scale stays until the finger lets go.
+const drag = ref<{ start: number; end: number; ms: number }>()
 
-const start = computed(() => player.segment?.start ?? 0)
-const length = computed(() => (player.segment?.end ?? 0) - start.value)
-const passed = computed(() => dragged.value ?? player.position - start.value)
+const start = computed(() => drag.value?.start ?? player.segment?.start ?? 0)
+const length = computed(() => (drag.value?.end ?? player.segment?.end ?? 0) - start.value)
+const passed = computed(() => drag.value?.ms ?? player.position - start.value)
 
+function move(ms: number): void {
+   drag.value = { start: start.value, end: start.value + length.value, ms }
+}
 function commit(ms: number): void {
-   dragged.value = undefined
-   player.goTo(start.value + ms)
+   const place = start.value + ms
+   drag.value = undefined
+   player.goTo(place)
 }
 </script>
 
@@ -35,9 +40,9 @@ function commit(ms: number): void {
          :hint="clock"
          quiet
          class="w-full text-ink md:w-auto md:flex-1"
-         @move="dragged = $event"
+         @move="move"
          @commit="commit"
-         @cancel="dragged = undefined"
+         @cancel="drag = undefined"
       />
       <button
          type="button"

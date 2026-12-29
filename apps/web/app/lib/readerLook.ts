@@ -6,6 +6,8 @@ type Flow = 'paginated' | 'scrolled'
 
 export interface ReaderLook {
    theme: Theme
+   // Until the person chooses a theme in the reader, a book is as light or dark as the app.
+   hasOwnTheme: boolean
    // A page can only be darker than the screen shows it: 100 leaves it alone.
    brightness: number
    font: Font
@@ -22,6 +24,7 @@ export interface ReaderLook {
 
 export const defaultLook: ReaderLook = {
    theme: 'light',
+   hasOwnTheme: false,
    brightness: 100,
    font: 'literata',
    size: 100,
@@ -33,7 +36,17 @@ export const defaultLook: ReaderLook = {
    isHyphenated: true,
 }
 
-export const isDefault = (look: ReaderLook) => JSON.stringify(look) === JSON.stringify(defaultLook)
+// readLook completes a look kept by an older version. That one wrote 'light' for whoever had not chosen anything, so only
+// another theme is a choice.
+export function readLook(text: string): ReaderLook {
+   const kept = JSON.parse(text) as Partial<ReaderLook>
+   return { ...defaultLook, hasOwnTheme: (kept.theme ?? 'light') !== 'light', ...kept }
+}
+
+export const inApp = (look: ReaderLook, isDark: boolean): ReaderLook =>
+   look.hasOwnTheme ? look : { ...look, theme: isDark ? 'dark' : 'light' }
+
+export const isDefault = (look: ReaderLook) => JSON.stringify(inApp(look, false)) === JSON.stringify(defaultLook)
 
 // The same colours as in main.css: the frame of a book does not see the styles of the page.
 export const themeColors: Record<Theme, { page: string; ink: string; link: string; mark: string }> = {

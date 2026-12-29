@@ -62,7 +62,7 @@ jobs:
           ffmpeg: "true"
 
       - name: format, lint, layers, unused code, types and tests
-        run: task check
+        run: task app:web:check
 
   asr:
     name: asr
@@ -80,10 +80,10 @@ jobs:
           rust: "true"
 
       - name: build
-        run: task setup:asr
+        run: task app:asr:build
 
       - name: format and lint
-        run: task check:asr
+        run: task app:asr:check
 
   image:
     name: image

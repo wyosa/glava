@@ -3,6 +3,8 @@ import { IconChevronDown, IconX } from '@tabler/icons-vue'
 import { plain } from '#shared/books'
 import PickerCard from '~/components/admin/PickerCard.vue'
 import PickerItem from '~/components/admin/PickerItem.vue'
+import AppMore from '~/components/ui/AppMore.vue'
+import { useGradually } from '~/composables/useGradually'
 import { count } from '~/lib/format'
 import { t } from '~/lib/i18n'
 import { matching } from '~/lib/matching'
@@ -27,7 +29,7 @@ const rows = computed(() => [
       .filter((name) => !known.some((row) => isSame(row.name, name)))
       .map((name) => ({ id: name, name, books: undefined })),
 ])
-const shown = computed(() => matching(rows.value, typed.value))
+const { shown, rest, showMore } = useGradually(() => matching(rows.value, typed.value))
 // The list takes for picked only the very same text, and the book may have the name in another case.
 const valueOf = (listed: string) => names.value.find((name) => isSame(name, listed)) ?? listed
 const newName = computed(() => {
@@ -38,15 +40,28 @@ watch(names, () => {
    typed.value = ''
 })
 
+// The name in the field is meant too, though nobody has pressed Enter: the field forgets it a moment after the list closes.
+watch(open, (isOpen) => {
+   const name = known.find((row) => isSame(row.name, typed.value))?.name ?? typed.value.trim()
+   if (!isOpen) {
+      add(name)
+   }
+})
+
+function add(name: string): void {
+   if (name !== '' && !names.value.some((other) => isSame(other, name))) {
+      names.value = [...names.value, name]
+   }
+}
+
 // A pointer that leaves the list takes the highlight with it, and Enter would then save the whole book.
 function enter(event: KeyboardEvent): void {
    if (!open.value || event.defaultPrevented) {
       return
    }
    event.preventDefault()
-   const name = shown.value[0]?.name ?? newName.value
-   if (typed.value.trim() !== '' && name !== '' && !names.value.some((other) => isSame(other, name))) {
-      names.value = [...names.value, name]
+   if (typed.value.trim() !== '') {
+      add(shown.value[0]?.name ?? newName.value)
    }
 }
 
@@ -86,6 +101,7 @@ function removeLast(): void {
                      :placeholder="names.length === 0 ? t('bookForm.findOrAdd') : ''"
                      class="h-8 min-w-24 flex-1 bg-transparent px-2.5 outline-none"
                      @keydown.enter="enter"
+                     @keydown.esc="typed = ''"
                      @keydown.backspace="removeLast"
                   />
                </div>
@@ -105,6 +121,7 @@ function removeLast(): void {
                   :note="row.books === undefined ? newNote : count(row.books, 'count.books')"
                   :is-new="row.books === undefined"
                />
+               <AppMore v-bind="rest" @more="showMore()" />
                <PickerItem v-if="newName" :key="newName" :value="newName" :name="newName" :note="newNote" is-new />
             </template>
          </PickerCard>

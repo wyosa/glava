@@ -6,7 +6,7 @@ import { zipSync } from 'fflate'
 import { db } from '../server/core/db'
 import { files } from '../server/core/schema'
 import { changeSettings } from '../server/core/settings'
-import { register, send } from './client'
+import { addBook, emptyBook, register, send } from './client'
 import { playModel } from './model'
 
 let asked = ''
@@ -26,22 +26,12 @@ playModel((material, instructions) => {
    return answer
 })
 
-const empty = {
-   description: '',
-   cover: null,
-   age: null,
-   year: null,
-   language: null,
-   series: null,
-   seriesNumber: null,
-   authors: [],
-   genres: [],
-}
+// What the model may answer with nothing to say.
+const empty = { ...emptyBook, seriesNumber: null }
 
 test('the model fills in the form from the file, and the book itself stays as it was', async () => {
    const { cookie } = await register('suggest editor', 'editor')
-   const made = await send('POST', '/books', { cookie, body: { title: 'solaris', ...empty } })
-   const { id } = (await made.json()) as { id: string }
+   const id = await addBook(cookie, { title: 'solaris' })
    const suggest = async () => send('POST', `/editor/books/${id}/suggest`, { cookie, body: { title: 'solaris', authors: [] } })
    expect((await suggest()).status).toBe(409)
 
@@ -88,8 +78,7 @@ test('the model fills in the form from the file, and the book itself stays as it
 
 test('without files the title and the author typed in the form are enough', async () => {
    const { cookie } = await register('suggest by name', 'editor')
-   const made = await send('POST', '/books', { cookie, body: { title: 'Без имени', ...empty } })
-   const { id } = (await made.json()) as { id: string }
+   const id = await addBook(cookie, { title: 'Без имени' })
    const suggest = async (title: string, authors: { name: string; role: string }[]) =>
       send('POST', `/editor/books/${id}/suggest`, { cookie, body: { title, authors } })
    const lem = { name: 'Лем', role: 'author' }
@@ -113,8 +102,7 @@ test('without files the title and the author typed in the form are enough', asyn
 
 test('the card is written in the language of the app, and in Russian for an app that does not name it', async () => {
    const { cookie } = await register('suggest in English', 'editor')
-   const made = await send('POST', '/books', { cookie, body: { title: 'Solaris', ...empty } })
-   const { id } = (await made.json()) as { id: string }
+   const id = await addBook(cookie, { title: 'Solaris' })
    const suggest = async (locale?: string) =>
       send('POST', `/editor/books/${id}/suggest`, {
          cookie,
@@ -132,8 +120,7 @@ test('the card is written in the language of the app, and in Russian for an app 
 test('the language an admin has set for the cards goes before the one of the app', async () => {
    const admin = await register('librarian', 'admin')
    const { cookie } = await register('suggest in the set language', 'editor')
-   const made = await send('POST', '/books', { cookie, body: { title: 'Solaris', ...empty } })
-   const { id } = (await made.json()) as { id: string }
+   const id = await addBook(cookie, { title: 'Solaris' })
    const languageFor = async (locale: string) => {
       const body = { title: 'Solaris', authors: [{ name: 'Lem', role: 'author' }], locale }
       expect((await send('POST', `/editor/books/${id}/suggest`, { cookie, body })).status).toBe(200)

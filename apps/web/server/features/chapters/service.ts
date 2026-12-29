@@ -43,7 +43,8 @@ export function startJob(bookId: string): void {
       throw refusal(409, 'audioNeeded')
    }
    // By the recording alone the model misses chapters and makes up others.
-   if (listFiles(bookId, 'epub').length === 0) {
+   const texts = listFiles(bookId, 'epub')
+   if (texts.length === 0) {
       throw refusal(409, 'epubNeeded')
    }
    needModel()
@@ -54,8 +55,15 @@ export function startJob(bookId: string): void {
    if (job?.status === 'failed') {
       // A recording uploaded since has not been listened to yet, and it moves everything found so far.
       const isHeard = audio.every(({ id }) => lastPhrase(id) !== undefined)
-      const again = isHeard ? {} : { step: 'transcribe' as const, cursor: 0 }
-      updateJob(job.id, { status: 'queued', attempts: 0, error: null, ...again })
+      // A text is linked before the search begins, so one without links has come since and was not in it.
+      const isSearched = isHeard && texts.every(({ id }) => findLinkMark(id) !== '')
+      updateJob(job.id, {
+         status: 'queued',
+         attempts: 0,
+         error: null,
+         ...(!isHeard && { step: 'transcribe' }),
+         ...(!isSearched && { cursor: 0 }),
+      })
       return
    }
    insertJob(bookId)

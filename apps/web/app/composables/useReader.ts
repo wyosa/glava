@@ -3,26 +3,34 @@ import type { TextPlace } from '#shared/links'
 import type { ReaderLook } from '~/lib/readerLook'
 import type { Book } from '~/lib/types'
 import { useQuery } from '@pinia/colada'
-import { useDebounceFn, useEventListener, useLocalStorage } from '@vueuse/core'
+import { promiseTimeout, useDebounceFn, useEventListener, useLocalStorage } from '@vueuse/core'
 import { linkAt } from '#shared/links'
 import { useBook, useRefreshBooks } from '~/composables/useBooks'
+import { loadAnew } from '~/composables/useFresh'
 import { useSaved } from '~/composables/useSaved'
+import { useTheme } from '~/composables/useTheme'
 import { useUntoldPages } from '~/composables/useUntoldPages'
 import { useUntoldPlaces } from '~/composables/useUntoldPlaces'
 import { useLinks } from '~/composables/useVoice'
 import { placeIn, targetOf } from '~/lib/bookTexts'
 import { fileUrl } from '~/lib/files'
-import { defaultLook } from '~/lib/readerLook'
+import { defaultLook, inApp, readLook } from '~/lib/readerLook'
 
 const SAVE_AFTER = 1000
+// A network that is there and does not answer must not hold the book closed.
+const ANSWER_WITHIN = 3000
 
 // The look of the text is the same for every book on this device. Another window may still run an older version of the
 // app and write a look without the newer settings.
 export function useReaderLook() {
-   return useLocalStorage<ReaderLook>('reader-look', defaultLook, {
-      serializer: {
-         read: (text) => ({ ...defaultLook, ...(JSON.parse(text) as Partial<ReaderLook>) }),
-         write: (look) => JSON.stringify(look),
+   const app = useTheme()
+   const kept = useLocalStorage<ReaderLook>('reader-look', defaultLook, {
+      serializer: { read: readLook, write: (look) => JSON.stringify(look) },
+   })
+   return computed({
+      get: () => inApp(kept.value, app.isDark),
+      set: (look) => {
+         kept.value = look
       },
    })
 }
@@ -59,7 +67,7 @@ export function useTextPosition(
    const refreshBooks = useRefreshBooks()
    const pages = useUntoldPages()
    const places = useUntoldPlaces()
-   const { data: book, refetch } = useBook(bookId)
+   const { data: book, refetch, asyncStatus } = useBook(bookId)
    const { data: links, refresh: refreshLinks } = useLinks(book, textId)
    // The places of this device: the server repeats them, and that is no reason to go back.
    const own = new Set<string>()
@@ -82,13 +90,17 @@ export function useTextPosition(
       return (isHeardLast ? linkAt(links.value ?? [], heard) : undefined) ?? page?.cfi
    }
 
+   // Without a connection the page waits on the device, see useUntoldPages.
+   const send = async () => pages.send(bookId).catch(() => undefined)
    // The book may be known from yesterday, and opening it at yesterday's page would save that page anew. What was read
    // without a network goes to the server first: its answer is then the last word of all the devices.
    const start = shallowRef<string | TextPlace | null>()
    async function findStart(): Promise<void> {
-      await pages.send(bookId).catch(() => undefined)
-      await refetch()
-      await refreshLinks()
+      await Promise.race([send(), promiseTimeout(ANSWER_WITHIN)])
+      await loadAnew({ refetch, asyncStatus })
+      if (book.value?.files.some(({ type }) => type === 'audio') === true) {
+         await refreshLinks()
+      }
       start.value = lastPlace()
    }
    // Which text it is may be known only after the book.
@@ -133,8 +145,6 @@ export function useTextPosition(
       { immediate: true },
    )
 
-   // Without a connection the page waits on the device, see useUntoldPages.
-   const send = async () => pages.send(bookId).catch(() => undefined)
    const sendLater = useDebounceFn(send, SAVE_AFTER)
 
    useEventListener(window, 'pagehide', () => void send())

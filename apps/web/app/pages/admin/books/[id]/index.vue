@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BookDraft } from '~/lib/bookForm'
 import { IconExternalLink, IconListNumbers, IconSparkles, IconTrash } from '@tabler/icons-vue'
 import { isNamed } from '#shared/books'
 import BookFields from '~/components/admin/BookFields.vue'
@@ -10,20 +11,23 @@ import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { useBook } from '~/composables/useBooks'
 import { useBookEditing } from '~/composables/useCatalogAdmin'
+import { useFresh } from '~/composables/useFresh'
 import { draftOf, withSuggestion } from '~/lib/bookForm'
 import { t } from '~/lib/i18n'
 
 const route = useRoute('admin-books-id')
 const { id } = route.params
-const { data: book, error: loadError, refetch } = useBook(id)
+const { data: book, error: loadError, refetch, asyncStatus } = useBook(id)
 const { save, remove, suggest } = useBookEditing()
 useHead({ title: () => book.value?.title })
 
 // The form is filled once: a file that finishes uploading refreshes the book and must not wipe what is typed.
-const draft = ref(book.value && draftOf(book.value))
-watch(book, (loaded) => {
-   draft.value ??= loaded && draftOf(loaded)
+const { isFresh, take } = useFresh({ refetch, asyncStatus, error: loadError })
+const draft = ref<BookDraft>()
+watch(isFresh, () => {
+   draft.value = book.value && draftOf(book.value)
 })
+const isUploading = ref(false)
 const hasAudio = computed(() => book.value?.files.some(({ type }) => type === 'audio'))
 // The model recognises a book by its files, or by the title and the author in the form.
 const canFill = computed(() => {
@@ -68,7 +72,7 @@ watch(
 </script>
 
 <template>
-   <AppLoading v-if="!book || !draft" :error="loadError" @retry="refetch()" />
+   <AppLoading v-if="!book || !draft" :error="loadError" @retry="take()" />
    <div v-else class="grid grid-cols-1 items-start gap-10 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:gap-y-6">
       <header class="flex flex-wrap items-center gap-2 xl:col-span-full">
          <h1 class="mr-auto text-2xl font-bold wrap-anywhere">{{ book.title }}</h1>
@@ -94,10 +98,10 @@ watch(
             </p>
          </div>
          <AppRefusal :text="suggestError" />
-         <BookFields v-model="draft" />
+         <BookFields v-model="draft" @upload="isUploading = $event" />
          <AppRefusal :text="error || removeError" />
          <div class="flex flex-wrap items-center gap-3">
-            <AppButton :busy="busy" class="max-sm:flex-1">{{ t('common.save') }}</AppButton>
+            <AppButton :busy="busy" :disabled="isUploading" class="max-sm:flex-1">{{ t('common.save') }}</AppButton>
             <AppConfirm
                :title="t('bookForm.deleteTitle')"
                :text="t('bookForm.deleteText')"

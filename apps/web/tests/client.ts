@@ -60,3 +60,24 @@ export async function register(name: string, role: Role): Promise<{ cookie: stri
    }
    return { cookie, id: session.user.id }
 }
+
+// The form of a book with nothing filled in.
+export const emptyBook = {
+   title: 'Книга',
+   description: '',
+   cover: null,
+   age: null,
+   year: null,
+   language: null,
+   series: null,
+   authors: [],
+   genres: [],
+}
+
+export const written = (name: string) => [{ name, role: 'author' }]
+
+// addBook fills in only what the test is about.
+export async function addBook(cookie: string, filled: object): Promise<string> {
+   const made = await send('POST', '/books', { cookie, body: { ...emptyBook, ...filled } })
+   return ((await made.json()) as { id: string }).id
+}

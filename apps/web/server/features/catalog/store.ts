@@ -81,15 +81,20 @@ export function countRatings(bookId: string): number {
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
+// A transaction that reads before it writes takes its turn at the start: once it has read, SQLite refuses it the turn at
+// once if the worker is writing, however long it is ready to wait.
+const AT_ONCE = { behavior: 'immediate' } as const
+
 function indexBook(tx: Transaction, bookId: string): void {
    const names = tx
-      .select({ title: books.title, author: authors.name })
+      .select({ title: books.title, series: series.name, author: authors.name })
       .from(books)
+      .leftJoin(series, eq(series.id, books.seriesId))
       .leftJoin(bookAuthors, sql`${bookAuthors.bookId} = ${books.id} and ${bookAuthors.role} = 'author'`)
       .leftJoin(authors, eq(authors.id, bookAuthors.authorId))
       .where(eq(books.id, bookId))
       .all()
-   const words = plain([names[0]?.title, ...names.map(({ author }) => author)].join(' '))
+   const words = plain([names[0]?.title, ...names.map(({ author }) => author), names[0]?.series].join(' '))
    tx.run(sql`delete from books_fts where book_id = ${bookId}`)
    tx.run(sql`insert into books_fts (book_id, words) values (${bookId}, ${words})`)
 }
@@ -131,7 +136,7 @@ export function saveBook(id: string, input: BookInput): void {
             .run()
       }
       indexBook(tx, id)
-   })
+   }, AT_ONCE)
 }
 
 export function deleteBook(id: string): void {
@@ -206,10 +211,25 @@ export function listSeries() {
 
 const named = { genres, series }
 
+// The search knows a book by its series too, and not by its genres.
+function changeNamed(kind: keyof typeof named, id: string, change: (tx: Transaction) => void): void {
+   db.transaction((tx) => {
+      const touched = kind === 'series' ? tx.select({ id: books.id }).from(books).where(eq(books.seriesId, id)).all() : []
+      change(tx)
+      touched.forEach((book) => {
+         indexBook(tx, book.id)
+      })
+   }, AT_ONCE)
+}
+
 export function renameNamed(kind: keyof typeof named, id: string, name: string): void {
-   db.update(named[kind]).set({ name }).where(eq(named[kind].id, id)).run()
+   changeNamed(kind, id, (tx) => {
+      tx.update(named[kind]).set({ name }).where(eq(named[kind].id, id)).run()
+   })
 }
 
 export function deleteNamed(kind: keyof typeof named, id: string): void {
-   db.delete(named[kind]).where(eq(named[kind].id, id)).run()
+   changeNamed(kind, id, (tx) => {
+      tx.delete(named[kind]).where(eq(named[kind].id, id)).run()
+   })
 }

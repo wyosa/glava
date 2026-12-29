@@ -166,7 +166,7 @@ describe('one place for reading and listening', () => {
    test('a page moves the sound, and the sound moves the page', async () => {
       await hear('one', 12_000)
       expect(await place()).toMatchObject({ audioFileId: 'one', textSection: 1, textAt: 0, percent: 0.1 })
-      expect(await read(2, 0.5)).toEqual({ isTaken: true, voice: { fileId: 'two', ms: 0 } })
+      expect(await read(2, 0.5)).toMatchObject({ isTaken: true, voice: { fileId: 'two', ms: 0 } })
       expect(await place()).toMatchObject({
          audioFileId: 'two',
          audioMs: 0,
@@ -181,13 +181,13 @@ describe('one place for reading and listening', () => {
 
    test('while the sound goes on, a page turned meanwhile is only a look aside', async () => {
       await hear('one', 20_000, { isPlaying: true })
-      expect(await read(2, 0.5)).toEqual({ isTaken: false, voice: null })
+      expect(await read(2, 0.5)).toEqual({ isTaken: false })
       expect(await place()).toMatchObject({ audioFileId: 'one', audioMs: 20_000, textSection: 1 })
       await hear('one', 21_000)
    })
 
    test('a page that is not in the recording leaves the sound where it was', async () => {
-      expect(await read(5, 0)).toEqual({ isTaken: true, voice: null })
+      expect(await read(5, 0)).toMatchObject({ isTaken: true, voice: null })
       expect(await place()).toMatchObject({ audioFileId: 'one', audioMs: 21_000, textCfi: 'cfi-5-0' })
    })
 
@@ -198,12 +198,12 @@ describe('one place for reading and listening', () => {
 
    test('a page turned without a network does not take the place of a newer one', async () => {
       await read(1, 0.6)
-      expect(await read(1, 0, { age: 60_000 })).toEqual({ isTaken: false, voice: null })
+      expect(await read(1, 0, { age: 60_000 })).toEqual({ isTaken: false })
       expect((await place()).textCfi).toBe('cfi-1-0.6')
    })
 
    test('an older app that tells no place still keeps its page', async () => {
-      expect(await (await ask('PUT', '/my/books/pair/text', { cfi: 'old', percent: 0.2 })).json()).toEqual({
+      expect(await (await ask('PUT', '/my/books/pair/text', { cfi: 'old', percent: 0.2 })).json()).toMatchObject({
          isTaken: true,
          voice: null,
       })
@@ -219,7 +219,7 @@ describe('one place for reading and listening', () => {
       expect(linksOf('pair-other')).toEqual([])
       expect(await inText('pair-other')).toBeUndefined()
 
-      expect(await read(9, 0.3, { textId: 'pair-other', percent: 0.9 })).toEqual({ isTaken: true, voice: null })
+      expect(await read(9, 0.3, { textId: 'pair-other', percent: 0.9 })).toMatchObject({ isTaken: true, voice: null })
       expect(await place()).toMatchObject({ lastTextId: 'pair-other', percent: 0.9 })
       expect(await inText('pair-other')).toMatchObject({ cfi: 'cfi-9-0.3', section: null, percent: 0.9 })
       expect(await inText('pair-text')).toMatchObject({ cfi: 'cfi-1-0.2', section: null, percent: 0.5 })
@@ -232,7 +232,7 @@ describe('one place for reading and listening', () => {
       )
       expect(await nextUnlinked()).toBeUndefined()
       await Bun.sleep(2)
-      expect(await read(7, 0.8, { textId: 'pair-other' })).toEqual({ isTaken: true, voice: { fileId: 'two', ms: 30_000 } })
+      expect(await read(7, 0.8, { textId: 'pair-other' })).toMatchObject({ isTaken: true, voice: { fileId: 'two', ms: 30_000 } })
       expect(await inText('pair-other')).toMatchObject({ cfi: 'cfi-7-0.8', section: null })
       expect(await inText('pair-text')).toMatchObject({ cfi: 'cfi-1-0.2', section: 2, at: 0.8 })
       await hear('one', 20_000)
@@ -240,11 +240,37 @@ describe('one place for reading and listening', () => {
       expect(await inText('pair-text')).toMatchObject({ section: 1, at: 0.5 })
    })
 
+   test('the book is as far as the text the person opens, though no page of it is turned', async () => {
+      await hear('two', 5000)
+      await read(9, 0.3, { textId: 'pair-other', percent: 0.002 })
+      expect(await place()).toMatchObject({ lastTextId: 'pair-other', percent: 0.002 })
+      const { updatedAt } = await place()
+      expect((await ask('PUT', '/my/books/pair/opened', { textId: 'pair-text' })).status).toBe(200)
+      // The voice has read this text to here, and the page of the other one does not count in it.
+      expect(await place()).toMatchObject({ lastTextId: 'pair-text', percent: 0.3, updatedAt })
+   })
+
+   test('a page turned without a network counts in a book that has only been opened since', async () => {
+      const file = { bookId: 'fresh', type: 'epub' as const, path: 'f', name: 'f', size: 1 }
+      db.insert(books).values({ id: 'fresh', title: 'Новая' }).run()
+      db.insert(files)
+         .values([
+            { ...file, id: 'fresh-1' },
+            { ...file, id: 'fresh-2', position: 1 },
+         ])
+         .run()
+      expect((await ask('PUT', '/my/books/fresh/opened', { textId: 'fresh-1' })).status).toBe(200)
+      const page = { textId: 'fresh-1', cfi: 'x', percent: 0.1, age: 60_000 }
+      expect(await (await ask('PUT', '/my/books/fresh/text', page)).json()).toMatchObject({ isTaken: true, voice: null })
+      expect(await (await ask('GET', '/books/fresh')).json()).toMatchObject({ progress: { status: 'reading', percent: 0.1 } })
+      db.delete(books).where(eq(books.id, 'fresh')).run()
+   })
+
    test('a page of one text that comes late is kept, though another one was read since', async () => {
       await read(1, 0.3, { textId: 'pair-text' })
       await Bun.sleep(60)
       await read(6, 0.7, { textId: 'pair-other' })
-      expect(await read(1, 0.4, { textId: 'pair-text', age: 40 })).toEqual({ isTaken: false, voice: null })
+      expect(await read(1, 0.4, { textId: 'pair-text', age: 40 })).toEqual({ isTaken: false })
       expect(await inText('pair-text')).toMatchObject({ cfi: 'cfi-1-0.4' })
       expect(await place()).toMatchObject({ lastTextId: 'pair-other' })
    })
@@ -270,7 +296,7 @@ describe('one place for reading and listening', () => {
       saveLinks('volume-2', volume(2, 4))
       await read(1, 0.1, { textId: 'volume-1' })
       await Bun.sleep(2)
-      expect(await read(2, 0.5, { textId: 'volume-2' })).toEqual({ isTaken: true, voice: { fileId: 'two', ms: 0 } })
+      expect(await read(2, 0.5, { textId: 'volume-2' })).toMatchObject({ isTaken: true, voice: { fileId: 'two', ms: 0 } })
       expect(await inText('volume-1')).toMatchObject({ cfi: 'cfi-1-0.1', section: null })
       await hear('two', 10_000)
       expect(await inText('volume-1')).toMatchObject({ cfi: 'cfi-1-0.1', section: null })

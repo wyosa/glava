@@ -13,6 +13,8 @@ import { useAuthors, useGenres } from '~/composables/useBooks'
 import { useSeries } from '~/composables/useCatalogAdmin'
 import { t } from '~/lib/i18n'
 
+// The cover is on its way, and a form saved now would lose it.
+defineEmits<{ upload: [isGoing: boolean] }>()
 const draft = defineModel<BookDraft>({ required: true })
 const { data: genres } = useGenres()
 const { data: authors } = useAuthors()
@@ -61,6 +63,7 @@ const language = computed({
          :label="t('bookForm.cover')"
          :max-side="1200"
          :class="draft.cover ? 'mx-auto w-44 rounded-sm' : 'mx-auto aspect-2/3 w-44 rounded-sm'"
+         @upload="$emit('upload', $event)"
       />
       <div class="space-y-4">
          <AppField v-model="draft.title" :label="t('words.title')" required maxlength="200" />
@@ -93,7 +96,10 @@ const language = computed({
             <YearField v-model="draft.year" :label="t('book.year')" />
             <AppField v-model="age" :label="t('bookForm.age')" type="number" inputmode="numeric" min="0" max="18" />
          </div>
-         <AppSelect v-model="language" :label="t('words.language')" :options="languages" />
+         <div>
+            <span class="mb-1.5 block text-sm font-medium text-muted">{{ t('words.language') }}</span>
+            <AppSelect v-model="language" :label="t('words.language')" :options="languages" />
+         </div>
       </div>
    </div>
 </template>

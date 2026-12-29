@@ -1,5 +1,6 @@
 import process from 'node:process'
 import tailwindcss from '@tailwindcss/vite'
+import { themeScript } from './app/lib/theme'
 import { appHead, pwa } from './pwa'
 
 const isLocal = new URL(process.env.APP_URL ?? 'http://localhost').hostname === 'localhost'
@@ -42,6 +43,9 @@ export default defineNuxtConfig({
          viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
          meta: [{ name: 'robots', content: 'noindex' }, ...appHead.meta],
          link: appHead.link,
+         // Unhead puts it before the styles: after them the browser has time to draw a light page first. The content policy
+         // lets it in by its hash.
+         script: [{ innerHTML: themeScript }],
       },
    },
 })

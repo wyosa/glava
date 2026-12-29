@@ -2,7 +2,7 @@
 import type { Card } from '~/lib/types'
 import { IconAlignLeft2, IconHeadphones, IconStarFilled } from '@tabler/icons-vue'
 import BookCover from '~/components/books/BookCover.vue'
-import { decimal, duration, numberText, yearText } from '~/lib/format'
+import { decimal, duration, numberText, percentRead, yearText } from '~/lib/format'
 import { t } from '~/lib/i18n'
 import { statuses } from '~/lib/statuses'
 
@@ -16,7 +16,7 @@ const formats = computed(() => [
       : []),
 ])
 const status = computed(() => (book.status ? statuses[book.status] : undefined))
-const percent = computed(() => (book.status === 'reading' ? Math.round((book.percent ?? 0) * 100) : 0))
+const percent = computed(() => (book.status === 'reading' ? percentRead(book.percent ?? 0) : 0))
 </script>
 
 <!-- Spans only: the row lies inside a link. On a phone the icons stand for the words that do not fit. -->

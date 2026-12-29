@@ -85,6 +85,13 @@
       "when": 1798552567303,
       "tag": "0011_card_language",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798553587152,
+      "tag": "0012_series_in_search",
+      "breakpoints": true
     }
   ]
 }

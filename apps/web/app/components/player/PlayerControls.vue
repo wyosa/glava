@@ -30,7 +30,7 @@ const player = usePlayer()
       </AppIconButton>
       <AppIconButton
          :label="player.isPlaying ? t('player.pause') : t('player.listen')"
-         class="bg-primary text-white hover:bg-primary-strong"
+         class="bg-fill text-white hover:bg-fill-strong"
          :class="large ? 'size-18' : 'size-9'"
          @click="player.toggle()"
       >

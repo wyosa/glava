@@ -17,7 +17,7 @@ const options = STATUSES.map((value) => ({ value, ...statuses[value] }))
          :key="option.value"
          type="button"
          class="flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-xs font-semibold transition"
-         :class="status === option.value ? ['bg-white shadow-sm', option.color] : 'text-muted'"
+         :class="status === option.value ? ['bg-raised shadow-sm', option.color] : 'text-muted'"
          :aria-pressed="status === option.value"
          @click="$emit('pick', status === option.value ? null : option.value)"
       >

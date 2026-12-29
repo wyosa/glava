@@ -5,6 +5,7 @@ import ChapterJob from '~/components/admin/ChapterJob.vue'
 import ChapterRow from '~/components/admin/ChapterRow.vue'
 import ChapterTimeline from '~/components/admin/ChapterTimeline.vue'
 import AppButton from '~/components/ui/AppButton.vue'
+import AppCount from '~/components/ui/AppCount.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
@@ -12,6 +13,7 @@ import { useChapterEditor } from '~/composables/useChapterEditor'
 import { usePlayer } from '~/composables/usePlayer'
 import { clock } from '~/lib/format'
 import { t } from '~/lib/i18n'
+import { sum } from '~/lib/numbers'
 
 const { book } = defineProps<{ book: Book }>()
 const player = usePlayer()
@@ -19,7 +21,7 @@ const editor = useChapterEditor(book)
 const { state, error: loadError, chapters, isChanged } = editor
 
 const hasText = computed(() => book.files.some(({ type }) => type === 'epub'))
-const duration = book.files.reduce((sum, { durationMs }) => sum + durationMs, 0)
+const duration = sum(book.files.map(({ durationMs }) => durationMs))
 const isOpen = computed(() => player.book?.id === book.id && player.isWork)
 const position = computed(() => (isOpen.value ? player.position : 0))
 const selected = ref<number>()
@@ -52,9 +54,7 @@ onBeforeUnmount(() => {
          @shift="(key, time) => editor.change(key, { time })"
       />
       <div class="flex flex-wrap items-center gap-3">
-         <h2 class="text-xl font-bold">
-            {{ t('words.chapters') }} <span class="font-medium text-muted">{{ chapters.length }}</span>
-         </h2>
+         <h2 class="text-xl font-bold">{{ t('words.chapters') }} <AppCount :n="chapters.length" /></h2>
          <span v-if="state.isDraft && !isChanged" class="rounded-lg bg-accent-soft px-2 py-1 text-xs font-semibold text-accent">{{
             t('chapterEditor.draft')
          }}</span>

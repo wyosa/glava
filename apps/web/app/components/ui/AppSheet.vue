@@ -5,6 +5,7 @@ import { t } from '~/lib/i18n'
 
 // A sheet from the bottom on a phone and a window in the middle on a computer.
 // The title slot is seen in place of the title, which is still read aloud.
+// The footer slot stays in sight under a content that scrolls.
 // clear: what is under it stays in sight, as the text whose look the person is choosing.
 const props = defineProps<{ title: string; clear?: boolean; class?: string }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -22,12 +23,12 @@ function focusField(event: Event): void {
 <template>
    <DialogRoot v-model:open="open">
       <DialogPortal>
-         <DialogOverlay class="fade fixed inset-0 z-40" :class="!clear && 'bg-ink/40'" />
+         <DialogOverlay class="fade fixed inset-0 z-40" :class="!clear && 'bg-veil'" />
          <DialogContent
             :aria-describedby="undefined"
             :class="
                cn(
-                  'sheet fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-3xl bg-white shadow-float outline-none',
+                  'sheet fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-3xl bg-panel text-page-ink shadow-float outline-none',
                   'md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-full md:max-w-lg md:-translate-1/2 md:rounded-3xl',
                   props.class,
                )
@@ -43,7 +44,15 @@ function focusField(event: Event): void {
                   <IconX class="size-5" />
                </DialogClose>
             </header>
-            <div class="overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"><slot /></div>
+            <div
+               class="overflow-y-auto overscroll-contain px-5"
+               :class="!$slots.footer && 'pb-[max(1.25rem,env(safe-area-inset-bottom))]'"
+            >
+               <slot />
+            </div>
+            <footer v-if="$slots.footer" class="px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+               <slot name="footer" />
+            </footer>
          </DialogContent>
       </DialogPortal>
    </DialogRoot>

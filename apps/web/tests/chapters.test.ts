@@ -5,8 +5,9 @@ import { db } from '../server/core/db'
 import { refusal, writeReason } from '../server/core/errors'
 import { files } from '../server/core/schema'
 import { findChapters } from '../server/features/chapters/find'
+import { linkBook } from '../server/features/chapters/service'
 import { findLastJob, insertPhrase, requeueInterrupted, takeJob, updateJob } from '../server/features/chapters/store'
-import { register, send } from './client'
+import { addBook, register, send } from './client'
 import { playModel } from './model'
 
 interface Editor {
@@ -53,9 +54,7 @@ const job = (): Job => {
 beforeAll(async () => {
    editor = await register('chapter editor', 'editor')
    reader = await register('chapter reader', 'user')
-   const card = { title: 'Аудио', description: '', cover: null, age: null, year: null, language: null, series: null }
-   const made = await send('POST', '/books', { cookie: editor.cookie, body: { ...card, authors: [], genres: [] } })
-   bookId = ((await made.json()) as { id: string }).id
+   bookId = await addBook(editor.cookie, { title: 'Аудио' })
 
    db.insert(files)
       .values([
@@ -96,9 +95,7 @@ test('only editors prepare chapters', async () => {
 })
 
 test('the search does not start without an EPUB', async () => {
-   const card = { title: 'Без текста', description: '', cover: null, age: null, year: null, language: null, series: null }
-   const made = await send('POST', '/books', { cookie: editor.cookie, body: { ...card, authors: [], genres: [] } })
-   const { id } = (await made.json()) as { id: string }
+   const id = await addBook(editor.cookie, { title: 'Без текста' })
    db.insert(files)
       .values({ id: 'alone', bookId: id, type: 'audio', path: 'c.mp3', name: 'c.mp3', size: 1, durationMs: 1000 })
       .run()
@@ -161,11 +158,18 @@ test('a chapter stands only in a recording of its own book', async () => {
 
 test('a failed search listens first to what was uploaded since', async () => {
    const press = async () => send('POST', `/editor/books/${bookId}/job`, { cookie: editor.cookie })
+   await linkBook(bookId)
    updateJob(job().id, { status: 'failed', step: 'chapters', cursor: 5000 })
    await press()
    expect(job()).toMatchObject({ status: 'queued', step: 'chapters', cursor: 5000 })
 
+   // What was found so far came from another text.
    updateJob(job().id, { status: 'failed' })
+   db.insert(files).values({ id: 'newer', bookId, type: 'epub', path: 'newer.epub', name: 'newer.epub', size: 1 }).run()
+   await press()
+   expect(job()).toMatchObject({ status: 'queued', step: 'chapters', cursor: 0 })
+
+   updateJob(job().id, { status: 'failed', cursor: 5000 })
    db.insert(files).values({ id: 'second', bookId, type: 'audio', path: 'b.mp3', name: 'b.mp3', size: 1, durationMs: 1000 }).run()
    await press()
    expect(job()).toMatchObject({ status: 'queued', step: 'transcribe', cursor: 0 })

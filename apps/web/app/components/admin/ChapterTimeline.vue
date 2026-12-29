@@ -18,7 +18,11 @@ const emit = defineEmits<{ seek: [time: number, key?: number]; shift: [key: numb
 
 const SMALLEST_SPAN = 20_000
 const ZOOM = 2
-const STEPS = [1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200].map((seconds) => seconds * 1000)
+const HOUR = 3600
+const STEPS = [1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, HOUR, 2 * HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR].map(
+   (seconds) => seconds * 1000,
+)
+const LONGEST_STEP = 24 * HOUR * 1000
 const TICK_WIDTH = 90
 // A finger that moved less than this has tapped.
 const TAP = 4
@@ -32,7 +36,7 @@ const place = (time: number) => `${((time - from.value) / span.value) * 100}%`
 const isSeen = (time: number) => time >= from.value && time <= from.value + span.value
 const ticks = computed(() => {
    const wanted = (span.value * TICK_WIDTH) / Math.max(1, width.value)
-   const step = STEPS.find((candidate) => candidate >= wanted) ?? 7_200_000
+   const step = STEPS.find((candidate) => candidate >= wanted) ?? LONGEST_STEP
    const first = Math.ceil(from.value / step) * step
    return Array.from(
       { length: Math.max(0, Math.floor((from.value + span.value - first) / step) + 1) },
@@ -162,7 +166,7 @@ watch(
                   v-if="titled.has(chapter.key) || chapter.key === selected"
                   class="absolute top-0 left-1/2 max-w-28 truncate rounded-r-md bg-current px-1.5 py-0.5 text-[11px] font-semibold"
                >
-                  <span class="text-white">{{ chapter.title }}</span>
+                  <span class="text-page">{{ chapter.title }}</span>
                </span>
             </button>
          </template>

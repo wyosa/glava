@@ -1,5 +1,6 @@
 import type { Command, Message, Playback } from '../shared/player'
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import { db } from '../server/core/db'
 import { books, files } from '../server/core/schema'
 import { register, send } from './client'
@@ -139,6 +140,24 @@ describe('the sound of one person', () => {
 
       expect(await phone.say({ claims: true, continues: true, ms: 1000 })).toMatchObject({ fileId: 'war-1', ms: 500_000 })
       expect(await phone.say({ claims: true, ms: 7000 })).toMatchObject({ fileId: 'war-0', ms: 7000 })
+   })
+
+   test('goes on in the new recording when an editor has replaced the one it stopped in', async () => {
+      const file = { bookId: 'draft', type: 'audio' as const, path: 'd', name: 'd', size: 1, durationMs: HOUR }
+      db.insert(books).values({ id: 'draft', title: 'draft' }).run()
+      db.insert(files)
+         .values({ ...file, id: 'draft-old' })
+         .run()
+      const phone = await device('phone')
+      await phone.say({ claims: true, bookId: 'draft', fileId: 'draft-old', ms: 90_000, isPlaying: false })
+      db.delete(files).where(eq(files.id, 'draft-old')).run()
+      db.insert(files)
+         .values({ ...file, id: 'draft-new' })
+         .run()
+
+      const news = { claims: true, continues: true, bookId: 'draft', fileId: 'draft-new', ms: 0 }
+      expect(await phone.say(news)).toMatchObject({ fileId: 'draft-new', ms: 0, isPlaying: true })
+      expect(await savedPlace('draft')).toEqual(['draft-new', 0])
    })
 
    test('a device that vanishes stops at its last word', async () => {

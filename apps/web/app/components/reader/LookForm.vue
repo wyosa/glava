@@ -67,7 +67,7 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
             :class="[choice, look.theme === theme ? 'border-primary' : 'border-current/15']"
             :style="{ background: themeColors[theme].page, color: themeColors[theme].ink }"
             :aria-pressed="look.theme === theme"
-            @click="change({ theme })"
+            @click="change({ theme, hasOwnTheme: true })"
          >
             {{ t(`look.themes.${theme}`) }}
          </button>

@@ -4,31 +4,51 @@ import BookGrid from '~/components/books/BookGrid.vue'
 import SearchBox from '~/components/books/SearchBox.vue'
 import TypedWords from '~/components/books/TypedWords.vue'
 import AppButton from '~/components/ui/AppButton.vue'
+import AppCount from '~/components/ui/AppCount.vue'
 import AppEmpty from '~/components/ui/AppEmpty.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
+import AppMore from '~/components/ui/AppMore.vue'
 import { useBookList, useFilterOptions } from '~/composables/useBooks'
 import { useTyping } from '~/composables/useTyping'
 import { t } from '~/lib/i18n'
+import { queryText } from '~/lib/query'
 
 const route = useRoute()
-const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
 const filter = computed(() => ({
-   search: text(route.query.search),
-   genre: text(route.query.genre),
-   author: text(route.query.author),
+   search: queryText(route.query.search),
+   genre: queryText(route.query.genre),
+   author: queryText(route.query.author),
 }))
 
-const { data: books, error, refetch } = useBookList(filter)
-const { genre: genres, author: authors } = useFilterOptions()
-const { typed, isShown, found, clear } = useTyping(books)
-watch(filter, clear)
+const { books, total, error, refetch, isPlaceholderData, rest, loadMore } = useBookList(filter)
 
-const author = computed(() => authors.value.find(({ id }) => id === filter.value.author))
-const chosen = computed(() => {
-   if (filter.value.search !== undefined) {
-      return t('home.results', { query: filter.value.search })
+// While the next books load, the ones before stay on the screen, and so does the title over them.
+const answered = shallowRef(filter.value)
+watch([filter, isPlaceholderData], () => {
+   if (!isPlaceholderData.value) {
+      answered.value = filter.value
    }
-   return author.value?.name ?? genres.value.find(({ id }) => id === filter.value.genre)?.name
+})
+// New books are seen from the first one. After the page has changed, but before BookGrid looks where its cards have come to:
+// they glide from where they were on the screen.
+watch(
+   answered,
+   () => {
+      window.scrollTo(0, 0)
+   },
+   { flush: 'post' },
+)
+
+const { options: genres } = useFilterOptions('genre')
+const { options: authors } = useFilterOptions('author')
+const { typed, isShown } = useTyping(() => (isPlaceholderData.value ? undefined : books.value))
+
+const author = computed(() => authors.value?.find(({ id }) => id === answered.value.author))
+const chosen = computed(() => {
+   if (answered.value.search !== undefined) {
+      return t('home.results', { query: answered.value.search })
+   }
+   return author.value?.name ?? genres.value?.find(({ id }) => id === answered.value.genre)?.name
 })
 useHead({ title: () => chosen.value ?? t('home.title') })
 </script>
@@ -38,29 +58,41 @@ useHead({ title: () => chosen.value ?? t('home.title') })
       <SearchBox class="md:hidden" />
       <template v-if="books">
          <h1 class="mt-6 mb-5 text-[22px] font-bold md:mt-0 md:text-2xl">
-            {{ found ? t('home.results', { query: typed.trim() }) : (chosen ?? t('nav.allBooks')) }}
-            <span class="font-medium text-muted">{{ found?.size ?? books.length }}</span>
+            {{ chosen ?? t('nav.allBooks') }} <AppCount :n="total" />
          </h1>
-         <BookGrid v-if="books.length > 0" :books="books" :found="found" />
-         <AppEmpty
-            v-else-if="filter.search"
-            :icon="IconMoodEmpty"
-            :title="t('common.nothingFound')"
-            :text="t('home.checkTitle')"
-         />
-         <AppEmpty
-            v-else-if="filter.genre || filter.author"
-            :icon="IconBooks"
-            :title="t('common.empty')"
-            :text="t('home.emptySection')"
+         <BookGrid :books="books" />
+         <AppMore v-bind="rest" @more="loadMore()" />
+         <!-- It waits for the books that go. -->
+         <Transition
+            enter-active-class="transition-opacity delay-150 duration-300 ease-out"
+            enter-from-class="opacity-0"
+            leave-active-class="hidden"
          >
-            <AppButton as-child variant="soft"
-               ><NuxtLink :to="{ name: 'index' }">{{ t('nav.allBooks') }}</NuxtLink></AppButton
+            <AppEmpty
+               v-if="books.length === 0 && answered.search"
+               :icon="IconMoodEmpty"
+               :title="t('common.nothingFound')"
+               :text="t('home.checkTitle')"
+            />
+            <AppEmpty
+               v-else-if="books.length === 0 && (answered.genre || answered.author)"
+               :icon="IconBooks"
+               :title="t('common.empty')"
+               :text="t('home.emptySection')"
             >
-         </AppEmpty>
-         <AppEmpty v-else :icon="IconBooks" :title="t('common.noBooks')" :text="t('home.noBooksText')" />
+               <AppButton as-child variant="soft"
+                  ><NuxtLink :to="{ name: 'index' }">{{ t('nav.allBooks') }}</NuxtLink></AppButton
+               >
+            </AppEmpty>
+            <AppEmpty
+               v-else-if="books.length === 0"
+               :icon="IconBooks"
+               :title="t('common.noBooks')"
+               :text="t('home.noBooksText')"
+            />
+         </Transition>
       </template>
       <AppLoading v-else :error="error" @retry="refetch()" />
-      <TypedWords :words="typed" :open="isShown" :nothing="found?.size === 0" />
+      <TypedWords :words="typed" :open="isShown" />
    </div>
 </template>

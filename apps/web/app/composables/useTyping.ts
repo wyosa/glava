@@ -1,9 +1,13 @@
 import type { MaybeRefOrGetter } from 'vue'
 import type { CardLike } from '~/lib/types'
-import { useEventListener, useTimeoutFn } from '@vueuse/core'
-import { fitting, typeKey } from '~/lib/typing'
+import { refDebounced, useEventListener, useTimeoutFn } from '@vueuse/core'
+import { typeKey } from '~/lib/typing'
 
-const SHOWN_MS = 1500
+const SHOWN_MS = 750
+// The grid waits for the end of a word: rebuilt at every letter it only flickers.
+const SETTLE_MS = 300
+// Longer than the words are shown: whoever looks for the next letter is still at the same word.
+const PAUSE_MS = 1500
 // A field, a menu and an open window take the keys themselves.
 const OWN_KEYS = 'input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]'
 
@@ -14,54 +18,75 @@ function isTyping(event: KeyboardEvent): boolean {
    return !isTaken && !(target instanceof Element && target.closest(OWN_KEYS) !== null)
 }
 
-// The search over a grid of books that needs no field: a person just types. The words stay on the screen for a moment,
-// and what they found stays until Escape or a click past the books.
-export function useTyping(books: MaybeRefOrGetter<CardLike[] | undefined>) {
-   const typed = ref('')
-   const { isPending: isShown, start, stop } = useTimeoutFn(() => undefined, SHOWN_MS, { immediate: false })
-   const found = computed(() => (typed.value === '' ? undefined : fitting(toValue(books) ?? [], typed.value)))
+// The search on the home page that needs no field: a person just types. The words go into the address, as those of the
+// box in the header do, so the server looks for them; the box itself stays empty. An answer is what the server has found
+// for the address, and undefined while it is still looking.
+export function useTyping(answer: MaybeRefOrGetter<CardLike[] | undefined>) {
+   const route = useRoute()
+   const words = computed(() => (typeof route.query.search === 'string' ? route.query.search : ''))
+   const typed = ref(words.value)
+   const settled = refDebounced(typed, () => (typed.value === '' ? 0 : SETTLE_MS))
+   const { isPending: isShown, start: show, stop: hide } = useTimeoutFn(() => undefined, SHOWN_MS, { immediate: false })
+   const { isPending: goesOn, start: goOn } = useTimeoutFn(() => undefined, PAUSE_MS, { immediate: false })
 
-   function clear(): void {
-      typed.value = ''
-      stop()
-   }
+   watch(settled, (value) => {
+      const search = value.trim()
+      if (search !== words.value) {
+         // One step back leads out of the search, not through every letter of it.
+         void navigateTo({ name: 'index', query: search === '' ? {} : { search } }, { replace: words.value !== '' })
+      }
+   })
+   // The address changed by itself, not after the keys: the box in the header, a link or a step back.
+   watch(words, (value) => {
+      if (value !== settled.value.trim()) {
+         typed.value = value
+      }
+   })
 
-   function show(words: string): void {
+   // Enter often comes before the answer, so it waits for it.
+   const isOpening = ref(false)
+   const found = computed(() => (typed.value.trim() === words.value ? toValue(answer) : undefined))
+   watch([isOpening, found], () => {
+      if (!isOpening.value || found.value === undefined) {
+         return
+      }
+      isOpening.value = false
+      const [only, ...others] = found.value
+      if (only !== undefined && others.length === 0) {
+         void navigateTo({ name: 'books-id', params: { id: only.id } })
+      }
+   })
+
+   function type(next: string): void {
       // Otherwise a space or Enter would press the button that was clicked last.
       if (document.activeElement instanceof HTMLElement) {
          document.activeElement.blur()
       }
-      if (words === '') {
-         clear()
+      isOpening.value = false
+      typed.value = next
+      if (next === '') {
+         hide()
          return
       }
-      typed.value = words
-      start()
+      show()
+      goOn()
    }
 
    useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       if (!isTyping(event)) {
          return
       }
-      const [first] = found.value ?? []
-      if (event.key === 'Enter' && event.target === document.body && found.value?.size === 1 && first !== undefined) {
+      if (event.key === 'Enter' && event.target === document.body && typed.value !== '') {
          event.preventDefault()
-         void navigateTo({ name: 'books-id', params: { id: first } })
+         isOpening.value = true
          return
       }
-      const words = typeKey(typed.value, event.key, isShown.value)
-      if (words !== undefined) {
+      const next = typeKey(typed.value, event.key, goesOn.value)
+      if (next !== undefined) {
          event.preventDefault()
-         show(words)
+         type(next)
       }
    })
 
-   // A dim book takes no clicks, so a click on it comes here too.
-   useEventListener(document, 'click', ({ target }: MouseEvent) => {
-      if (typed.value !== '' && target instanceof Element && target.closest('a, button, input') === null) {
-         clear()
-      }
-   })
-
-   return { typed, isShown, found, clear }
+   return { typed, isShown }
 }

@@ -71,7 +71,7 @@ watch(
          class="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto hidden max-w-page px-6 md:block"
       >
          <div
-            class="glass pointer-events-auto relative grid h-21 grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(max-content,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,3fr)_minmax(max-content,1fr)] items-center gap-4 rounded-full bg-white/90 pr-8 pl-7 lg:gap-6"
+            class="glass pointer-events-auto relative grid h-21 grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(max-content,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,3fr)_minmax(max-content,1fr)] items-center gap-4 rounded-full bg-panel/90 pr-8 pl-7 lg:gap-6"
          >
             <NuxtLink :to="{ name: 'books-id', params: { id: player.book.id } }" class="flex min-w-0 items-center gap-3">
                <BookCover :book="player.book" class="w-8 shrink-0" />
@@ -94,7 +94,7 @@ watch(
             <AppIconButton
                v-if="!player.awayDevice"
                :label="t('player.close')"
-               class="absolute -top-2.5 right-1.5 size-7 border border-line bg-white text-muted hover:bg-surface hover:text-ink"
+               class="absolute -top-2.5 right-1.5 size-7 border border-line bg-panel text-muted hover:bg-surface hover:text-ink"
                @click="player.close()"
             >
                <IconX class="size-4" />

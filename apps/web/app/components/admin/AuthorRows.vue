@@ -31,7 +31,7 @@ const options = computed(() => AUTHOR_ROLES.map((value) => ({ value, label: t(`a
                :aria-label="t('words.name')"
             />
             <AppSelect v-model="row.role" :label="t('words.role')" :options="options" />
-            <AppIconButton :label="t('common.remove')" class="text-muted" @click="rows.splice(i, 1)"
+            <AppIconButton :label="t('common.removeNamed', { name: row.name })" class="text-muted" @click="rows.splice(i, 1)"
                ><IconX class="size-5"
             /></AppIconButton>
          </div>

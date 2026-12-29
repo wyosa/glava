@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { readingTime, yearText } from '../app/lib/format'
+import { percentRead, readingTime, yearText } from '../app/lib/format'
 
 test('the time to read is rounded: to five minutes, and from an hour on to half an hour', () => {
    expect(readingTime(1)).toBe('about 5 min')
@@ -8,6 +8,13 @@ test('the time to read is rounded: to five minutes, and from an hour on to half 
    expect(readingTime(45)).toBe('about 1.5 h')
    expect(readingTime(159)).toBe('about 5 h')
    expect(readingTime(474)).toBe('about 15 h')
+})
+
+test('the first pages of a thick book are one percent, not none', () => {
+   expect(percentRead(0)).toBe(0)
+   expect(percentRead(0.0007)).toBe(1)
+   expect(percentRead(0.0824)).toBe(8)
+   expect(percentRead(1)).toBe(100)
 })
 
 test('a year before our era says so', () => {

@@ -4,17 +4,7 @@ import { isInside, isWhole, linkAt, voiceAt } from '../../../shared/links'
 import { refusal } from '../../core/errors'
 import { linksOf } from '../chapters/service'
 import { firstText, listFiles } from '../files/service'
-import {
-   findPlace,
-   findProgress,
-   findStatus,
-   keepPosition,
-   listAudio,
-   listPages,
-   savePage,
-   saveProgress,
-   saveTexts,
-} from './store'
+import { findPlace, findProgress, findStatus, keepPosition, listPages, savePage, saveProgress, saveTexts } from './store'
 
 export { findPlace } from './store'
 
@@ -49,9 +39,12 @@ export function chooseText(userId: string, bookId: string, textId: string | null
    saveTexts(userId, bookId, { chosenTextId: textId === null ? null : textOf(bookId, textId) })
 }
 
-// openText marks the text the person reads. While the voice leads, no page of it is saved.
+// openText marks the text the person reads, and the book is as far as this text is: the page it opens at is known already
+// and is not saved anew. While the voice leads, no page of it is saved at all.
 export function openText(userId: string, bookId: string, textId: string): void {
-   saveTexts(userId, bookId, { lastTextId: textOf(bookId, textId) })
+   const lastTextId = textOf(bookId, textId)
+   const percent = readProgress(userId, bookId)?.texts.find(({ fileId }) => fileId === lastTextId)?.percent
+   saveTexts(userId, bookId, { lastTextId, percent })
 }
 
 const linksOfTexts = (bookId: string) => listFiles(bookId, 'epub').map(({ id }) => ({ id, links: linksOf(id) }))
@@ -111,10 +104,7 @@ export interface TextNews {
 }
 
 // isTaken is false when the person has been elsewhere in the book since.
-export interface TextAnswer {
-   isTaken: boolean
-   voice: VoicePlace | null
-}
+export type TextAnswer = { isTaken: false } | { isTaken: true; voice: VoicePlace | null; updatedAt: Date }
 
 // linksToRead are those of the text the news is about.
 export const linksToRead = (bookId: string, { textId }: TextNews): Link[] => linksOf(textOf(bookId, textId))
@@ -126,12 +116,12 @@ export function saveTextPosition(userId: string, bookId: string, news: TextNews)
    const updatedAt = new Date(Date.now() - age)
    const isLate = (known: { updatedAt: Date } | undefined) => age > 0 && updatedAt <= (known?.updatedAt ?? 0)
    if (isLate(listPages(userId, bookId).find((page) => page.fileId === fileId))) {
-      return { isTaken: false, voice: null }
+      return { isTaken: false }
    }
    savePage({ userId, fileId, cfi, percent, updatedAt })
    // It is the last page of this text all the same, though the person has read another one or listened since.
    if (isLate(findPlace(userId, bookId))) {
-      return { isTaken: false, voice: null }
+      return { isTaken: false }
    }
    const voice = place && voiceAt(linksOf(fileId), place)
    saveProgress(userId, bookId, {
@@ -140,7 +130,7 @@ export function saveTextPosition(userId: string, bookId: string, news: TextNews)
       updatedAt,
       ...advance(userId, bookId, percent),
    })
-   return { isTaken: true, voice: voice ?? null }
+   return { isTaken: true, voice: voice ?? null, updatedAt }
 }
 
 // percentOfVoice answers how much of the book is behind. Without links the recording is all there is to count by. With them
@@ -154,12 +144,15 @@ function percentOfVoice(userId: string, bookId: string, voice: VoicePlace, heard
    return link === undefined || isOver ? heard : link.percent
 }
 
+export const hasRecording = (bookId: string, fileId: string): boolean =>
+   listFiles(bookId, 'audio').some(({ id }) => id === fileId)
+
 export function saveAudioPosition(
    userId: string,
    bookId: string,
    { fileId, ms, keep, at }: { fileId: string; ms: number; keep: boolean; at: Date },
 ): void {
-   const audio = listAudio(bookId)
+   const audio = listFiles(bookId, 'audio')
    const index = audio.findIndex(({ id }) => id === fileId)
    if (index === -1) {
       throw refusal(404, 'recordingGone')

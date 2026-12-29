@@ -1,10 +1,11 @@
-import type { Card } from './cards'
-import { and, eq } from 'drizzle-orm'
+import type { Holding } from '../../../shared/books'
+import type { CardPart, Cut } from './cards'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { plain } from '../../../shared/books'
 import { found } from '../../core/errors'
 import { books } from '../../core/schema'
 import { readProgress } from '../library/service'
-import { byAuthor, findCards, inGenre, listCards, listSeriesCards, writtenBy } from './cards'
+import { byAuthor, findCards, holds, inGenre, listCards, listSeriesCards, writtenBy } from './cards'
 import {
    countRatings,
    findAuthor,
@@ -16,27 +17,39 @@ import {
    listPublishedChapters,
 } from './store'
 
-export { listPersonalCards } from './cards'
+export { countHoldings, countPersonalCards, listPersonalCards } from './cards'
+export type { Cut } from './cards'
 export { listGenres } from './store'
 
-export function browseCards(
-   userId: string,
-   { search, genre, author }: { search?: string; genre?: string; author?: string },
-): Card[] {
-   const filter = and(genre === undefined ? undefined : inGenre(genre), author === undefined ? undefined : writtenBy(author))
+interface Wish {
+   search?: string | undefined
+   genre?: string | undefined
+   author?: string | undefined
+   files?: Holding | undefined
+}
+
+export function browseCards(userId: string, { search, genre, author, files }: Wish, cut?: Cut): CardPart {
+   const filter = and(
+      genre === undefined ? undefined : inGenre(genre),
+      author === undefined ? undefined : writtenBy(author),
+      files === undefined ? undefined : holds(files),
+   )
    if (search === undefined) {
-      return listCards(userId, filter)
+      return listCards(userId, filter, cut)
    }
    const words = plain(search).match(/[\p{L}\p{N}]+/gu) ?? []
-   return words.length === 0 ? [] : findCards(userId, words, filter)
+   return words.length === 0 ? { books: [], total: 0, next: null } : findCards(userId, words, filter, cut)
 }
+
+// The page of a book shows one line of the other books of its author, and no screen has room for more than this.
+const LINE = 24
 
 export function readBook(userId: string, id: string) {
    const { book, series } = found(findBook(id))
-   const [card] = listCards(userId, eq(books.id, id))
+   const [card] = listCards(userId, eq(books.id, id)).books
    const people = listBookAuthors(id)
    const author = people.find(({ role }) => role === 'author')
-   const inSeries = series === null ? [] : listSeriesCards(userId, series.id)
+   const inSeries = series === null ? [] : listSeriesCards(userId, series.id).books
    return {
       ...book,
       series,
@@ -44,6 +57,7 @@ export function readBook(userId: string, id: string) {
       genres: listBookGenres(id),
       files: listBookFiles(id),
       pages: card?.pages ?? null,
+      coverRatio: card?.coverRatio ?? null,
       chapters: listPublishedChapters(id),
       rating: card?.rating ?? null,
       ratings: countRatings(id),
@@ -54,16 +68,22 @@ export function readBook(userId: string, id: string) {
       more:
          author === undefined
             ? []
-            : listCards(userId, writtenBy(author.id)).filter(
-                 (other) => !inSeries.some((same) => same.id === other.id) && other.id !== id,
-              ),
+            : listCards(
+                 userId,
+                 and(
+                    writtenBy(author.id),
+                    ne(books.id, id),
+                    series === null ? undefined : sql`${books.seriesId} is not ${series.id}`,
+                 ),
+                 { from: 0, size: LINE },
+              ).books,
    }
 }
 
-export function readSeries(userId: string, id: string) {
-   return { ...found(findSeries(id)), books: listSeriesCards(userId, id) }
+export function readSeries(userId: string, id: string, cut: Cut) {
+   return { ...found(findSeries(id)), ...listSeriesCards(userId, id, cut) }
 }
 
-export function readAuthor(userId: string, id: string) {
-   return { ...found(findAuthor(id)), books: listCards(userId, byAuthor(id)) }
+export function readAuthor(userId: string, id: string, cut: Cut) {
+   return { ...found(findAuthor(id)), ...listCards(userId, byAuthor(id), cut) }
 }

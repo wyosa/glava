@@ -1,27 +1,32 @@
 <script setup lang="ts">
 import type { BookFilter } from '~/lib/bookFilter'
 import { IconAdjustmentsHorizontal, IconBooks, IconMoodEmpty, IconPlus } from '@tabler/icons-vue'
+import { HOLDINGS } from '#shared/books'
 import BookFilters from '~/components/admin/BookFilters.vue'
 import NewBookSheet from '~/components/admin/NewBookSheet.vue'
 import BookGrid from '~/components/books/BookGrid.vue'
 import AppButton from '~/components/ui/AppButton.vue'
 import AppEmpty from '~/components/ui/AppEmpty.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
+import AppMore from '~/components/ui/AppMore.vue'
 import AppSearch from '~/components/ui/AppSearch.vue'
 import AppSheet from '~/components/ui/AppSheet.vue'
 import { useBookList } from '~/composables/useBooks'
 import { useFind } from '~/composables/useFind'
-import { FILE_FILTERS } from '~/lib/bookFilter'
 import { count } from '~/lib/format'
 import { t } from '~/lib/i18n'
+import { queryText } from '~/lib/query'
 
 const route = useRoute()
-const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
 
 // What is asked for is in the address, so a step back from a book returns to it.
 const { typed, words } = useFind()
 const filter = computed<BookFilter>({
-   get: () => ({ genre: text(route.query.genre), author: text(route.query.author), files: text(route.query.files) }),
+   get: () => ({
+      genre: queryText(route.query.genre),
+      author: queryText(route.query.author),
+      files: HOLDINGS.find((holding) => holding === route.query.files),
+   }),
    set: (value) => void show({ find: words.value, ...value }),
 })
 const picked = computed(() => Object.values(filter.value).filter((value) => value !== undefined).length)
@@ -31,15 +36,7 @@ async function show(query: BookFilter & { find?: string | undefined }): Promise<
    await navigateTo({ name: 'admin-books', query: { ...query } }, { replace: true })
 }
 
-const {
-   data: found,
-   error,
-   refetch,
-} = useBookList(() => ({ search: words.value, genre: filter.value.genre, author: filter.value.author }))
-const books = computed(() => {
-   const option = FILE_FILTERS.find(({ id }) => id === filter.value.files)
-   return option === undefined ? found.value : found.value?.filter(option.fits)
-})
+const { books, total, error, refetch, rest, loadMore } = useBookList(() => ({ search: words.value, ...filter.value }))
 
 const newOpen = ref(false)
 const filtersOpen = ref(false)
@@ -65,7 +62,10 @@ const filtersOpen = ref(false)
 
       <div class="min-w-0 flex-1 md:pt-1">
          <AppLoading v-if="!books" :error="error" @retry="refetch()" />
-         <BookGrid v-else-if="books.length > 0" :books="books" editing />
+         <template v-else-if="books.length > 0">
+            <BookGrid :books="books" editing />
+            <AppMore v-bind="rest" @more="loadMore()" />
+         </template>
          <AppEmpty v-else-if="isWhole" :icon="IconBooks" :title="t('common.noBooks')" :text="t('admin.noBooksText')" />
          <AppEmpty v-else :icon="IconMoodEmpty" :title="t('common.nothingFound')" :text="t('admin.checkFilters')">
             <AppButton variant="soft" @click="show({})">{{ t('admin.showAllBooks') }}</AppButton>
@@ -75,9 +75,9 @@ const filtersOpen = ref(false)
       <AppSheet v-model:open="filtersOpen" :title="t('admin.filters')">
          <BookFilters v-model="filter" :is-whole="isWhole" class="-mx-3" @reset="show({})" />
          <!-- The shadow hides the rows that pass under the button down to the edge of the sheet. -->
-         <div class="sticky bottom-0 bg-white pt-3 shadow-[0_3rem_0_white]">
+         <div class="sticky bottom-0 bg-panel pt-3 shadow-[0_3rem_0_var(--color-panel)]">
             <AppButton size="lg" class="w-full" @click="filtersOpen = false">
-               {{ books?.length ? count(books.length, 'admin.showBooks') : t('common.close') }}
+               {{ total ? count(total, 'admin.showBooks') : t('common.close') }}
             </AppButton>
          </div>
       </AppSheet>

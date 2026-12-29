@@ -15,19 +15,19 @@ import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { useBook, useBookMarks } from '~/composables/useBooks'
-import { decimal } from '~/lib/format'
 import { t } from '~/lib/i18n'
+import { placeInSeries } from '~/lib/series'
 import { bookTitle } from '~/lib/titles'
 
 const route = useRoute('books-id')
 const router = useRouter()
 const { data: book, error, refetch } = useBook(() => route.params.id)
-const { setStatus } = useBookMarks()
+const { setStatus, pickedStatus } = useBookMarks()
 const { error: markError, run: mark } = useAction(setStatus)
 useHead({ title: () => book.value && bookTitle(book.value) })
 
 const hasAudio = computed(() => book.value?.files.some(({ type }) => type === 'audio'))
-const isWanted = computed(() => book.value?.progress?.status === 'want')
+const isWanted = computed(() => (pickedStatus.value === undefined ? book.value?.progress?.status : pickedStatus.value) === 'want')
 
 function back(): void {
    if (router.options.history.state.back !== null) {
@@ -46,18 +46,18 @@ function back(): void {
    >
       <!-- A phone has the back button instead. -->
       <BookCrumbs :book="book" class="col-span-full mb-7 max-md:hidden" />
-      <!-- On a phone: the cover over its own blur, and the rest on a white sheet. On a computer: columns. -->
+      <!-- On a phone: the cover over its own blur, and the rest on a sheet. On a computer: columns. -->
       <div
          class="relative -mx-4 -mt-[calc(env(safe-area-inset-top)+1rem)] px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-14 text-center text-white md:contents md:text-left md:text-ink"
       >
          <BookBackdrop :cover="book.cover" />
          <div class="relative flex justify-between md:hidden">
-            <AppIconButton :label="t('common.back')" class="size-11 bg-white/60 text-ink backdrop-blur" @click="back"
+            <AppIconButton :label="t('common.back')" class="size-11 bg-page/60 text-ink backdrop-blur" @click="back"
                ><IconChevronLeft
             /></AppIconButton>
             <AppIconButton
                :label="isWanted ? t('book.unwant') : t('statuses.want')"
-               class="size-11 bg-white/60 text-ink backdrop-blur"
+               class="size-11 bg-page/60 text-ink backdrop-blur"
                @click="mark({ id: book.id, status: isWanted ? null : 'want' })"
             >
                <IconHeartFilled v-if="isWanted" class="text-want" /><IconHeart v-else />
@@ -83,9 +83,7 @@ function back(): void {
                   </NuxtLink>
                </p>
                <p v-if="book.series">
-                  {{
-                     book.seriesNumber === null ? t('words.series') : t('book.numberInSeries', { n: decimal(book.seriesNumber) })
-                  }}
+                  {{ book.seriesNumber === null ? t('words.series') : placeInSeries(book.seriesNumber) }}
                   <NuxtLink
                      :to="{ name: 'series-id', params: { id: book.series.id } }"
                      class="font-medium md:text-primary md:hover:underline"
@@ -96,7 +94,7 @@ function back(): void {
          </header>
       </div>
 
-      <div class="relative -mx-4 -mt-7 rounded-t-[1.75rem] bg-white px-4 pt-6 md:contents">
+      <div class="relative -mx-4 -mt-7 rounded-t-[1.75rem] bg-page px-4 pt-6 md:contents">
          <BookFacts :book="book" class="md:col-start-2 md:mt-2" />
          <BookActions
             :book="book"

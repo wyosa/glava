@@ -3,16 +3,19 @@ import { IconMoodEmpty, IconUsers } from '@tabler/icons-vue'
 import AppAvatar from '~/components/ui/AppAvatar.vue'
 import AppEmpty from '~/components/ui/AppEmpty.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
+import AppMore from '~/components/ui/AppMore.vue'
 import AppSearch from '~/components/ui/AppSearch.vue'
 import { useAuthors } from '~/composables/useBooks'
 import { useFind } from '~/composables/useFind'
+import { useGradually } from '~/composables/useGradually'
 import { count } from '~/lib/format'
 import { t } from '~/lib/i18n'
 import { matching } from '~/lib/matching'
 
 const { data: authors, error, refetch } = useAuthors()
 const { typed } = useFind()
-const shown = computed(() => matching(authors.value ?? [], typed.value))
+const fitting = computed(() => matching(authors.value ?? [], typed.value))
+const { shown, rest, showMore } = useGradually(fitting, { name: 'authors' })
 </script>
 
 <template>
@@ -41,6 +44,7 @@ const shown = computed(() => matching(authors.value ?? [], typed.value))
             </li>
          </ul>
          <AppEmpty v-else :icon="IconMoodEmpty" :title="t('admin.nobodyFound')" :text="t('admin.checkName')" />
+         <AppMore v-bind="rest" @more="showMore()" />
       </template>
    </div>
 </template>

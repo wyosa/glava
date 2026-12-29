@@ -23,7 +23,7 @@ watch(
    <div class="relative" :style="{ height: `${height + BORDERS}px` }">
       <div
          ref="card"
-         class="absolute inset-x-0 top-0 scroll-mt-20 scroll-mb-32 overflow-hidden rounded-xl border-2 border-line bg-white transition-shadow"
+         class="absolute inset-x-0 top-0 scroll-mt-20 scroll-mb-32 overflow-hidden rounded-xl border-2 border-line bg-page transition-shadow"
          :class="open ? 'z-30 shadow-float' : 'focus-within:shadow-field'"
       >
          <div ref="field"><slot /></div>

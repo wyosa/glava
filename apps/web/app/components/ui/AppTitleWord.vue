@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { numberText } from '~/lib/format'
+
 // The look of a word in AppTitleRow; what it does tells the tab or the link around it.
 defineProps<{ label: string; count?: number | undefined; open: boolean }>()
 </script>
@@ -14,7 +16,7 @@ defineProps<{ label: string; count?: number | undefined; open: boolean }>()
          v-if="count !== undefined"
          class="text-sm font-semibold tracking-normal transition-colors"
          :class="open ? 'text-primary' : 'text-muted'"
-         >{{ count }}</span
+         >{{ numberText(count) }}</span
       >
    </span>
 </template>

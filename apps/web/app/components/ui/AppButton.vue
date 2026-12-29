@@ -13,7 +13,7 @@ const props = defineProps<{
 }>()
 
 const variants = {
-   primary: 'bg-primary text-white hover:bg-primary-strong',
+   primary: 'bg-fill text-white hover:bg-fill-strong',
    soft: 'bg-soft text-primary hover:bg-soft/70',
    plain: 'text-muted hover:text-ink',
    danger: 'bg-danger/8 text-danger hover:bg-danger/14',

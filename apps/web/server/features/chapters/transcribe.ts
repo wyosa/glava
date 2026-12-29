@@ -3,8 +3,8 @@ import { createInterface } from 'node:readline'
 import { Readable } from 'node:stream'
 import { env } from '../../core/env'
 import { refusal } from '../../core/errors'
-import { bookPath } from '../files/disk'
 import { listFiles } from '../files/service'
+import { soundInput } from '../files/sound'
 import { findBookLanguage, insertPhrase, lastPhrase, updateJob } from './store'
 
 const RECOGNIZED = ['ru', 'en', 'uk']
@@ -21,7 +21,7 @@ export async function transcribe(job: Job): Promise<void> {
       const from = last?.endMs ?? 0
       let n = last?.n ?? -1
 
-      const sound = ['-ss', String(from / 1000), '-i', bookPath(file.path), '-ac', '1', '-ar', '16000', '-f', 'f32le', '-']
+      const sound = ['-ss', String(from / 1000), ...soundInput(file.path), '-ac', '1', '-ar', '16000', '-f', 'f32le', '-']
       const ffmpeg = Bun.spawn(['ffmpeg', '-v', 'error', ...sound], { stdout: 'pipe', stderr: 'inherit' })
       const asr = Bun.spawn([env.asrCommand, env.asrModels, RECOGNIZED.includes(language) ? language : 'ru'], {
          stdin: ffmpeg.stdout,

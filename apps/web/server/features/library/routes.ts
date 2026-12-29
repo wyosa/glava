@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { RATING, STATUSES } from '../../../shared/books'
 import { allow } from '../../core/access'
 import { refusal } from '../../core/errors'
-import { listPersonalCards } from '../catalog/service'
+import { part } from '../../core/parts'
+import { countPersonalCards, listPersonalCards } from '../catalog/service'
 import { linksOf } from '../chapters/service'
 import { firstText, hasBook } from '../files/service'
 import { announceChange, saveReading } from '../player/service'
@@ -37,7 +38,12 @@ export const library = new Hono<SignedIn>()
       }
       await next()
    })
-   .get('/books', (c) => c.json(listPersonalCards(c.get('user').id)))
+   .get('/shelves', (c) => c.json(countPersonalCards(c.get('user').id)))
+   .get('/shelves/:status', zValidator('param', z.object({ status: z.enum(STATUSES) })), zValidator('query', part), (c) =>
+      c.json(listPersonalCards(c.get('user').id, c.req.valid('param').status, c.req.valid('query'))),
+   )
+   // All of them at once: for the books kept on a device, and for an older version of the app.
+   .get('/books', (c) => c.json(listPersonalCards(c.get('user').id).books))
    .put('/books/:id/status', zValidator('json', z.object({ status: z.enum(STATUSES).nullable() })), (c) => {
       setStatus(c.get('user').id, c.req.param('id'), c.req.valid('json').status)
       return c.json({})

@@ -2,6 +2,7 @@
 import type { Book } from '~/lib/types'
 import { IconAlignLeft2, IconHeadphones, IconTrash, IconUpload, IconX } from '@tabler/icons-vue'
 import { AUDIO_EXTENSIONS } from '#shared/books'
+import NameInput from '~/components/admin/NameInput.vue'
 import AppButton from '~/components/ui/AppButton.vue'
 import AppConfirm from '~/components/ui/AppConfirm.vue'
 import AppIconButton from '~/components/ui/AppIconButton.vue'
@@ -44,11 +45,6 @@ function pick(event: Event): void {
    input.value = ''
 }
 
-// An empty name gives way to that of the file.
-function setTitle(id: string, event: Event): void {
-   void rename(id, (event.target as HTMLInputElement).value.trim())
-}
-
 function drop(event: DragEvent): void {
    isOver.value = false
    add(event.dataTransfer?.files)
@@ -62,13 +58,14 @@ function drop(event: DragEvent): void {
          <li v-for="file in book.files" :key="file.id" class="flex items-center gap-3 py-2 pr-2 pl-4">
             <component :is="file.type === 'epub' ? IconAlignLeft2 : IconHeadphones" class="size-5 shrink-0 text-primary" />
             <div class="min-w-0 flex-1">
-               <input
+               <!-- Without a name of its own an edition is called as its file. -->
+               <NameInput
                   v-if="file.type === 'epub'"
-                  :value="textTitle(file)"
-                  maxlength="200"
-                  :aria-label="t('files.title', { title: textTitle(file) })"
-                  class="-ml-2 h-9 w-full rounded-lg px-2 font-medium text-ellipsis outline-none hover:bg-surface focus:bg-surface"
-                  @change="setTitle(file.id, $event)"
+                  :name="textTitle(file)"
+                  :label="t('files.title', { title: textTitle(file) })"
+                  optional
+                  class="-ml-2 w-full text-ellipsis"
+                  @rename="rename(file.id, $event)"
                />
                <p v-else class="line-clamp-2 font-medium wrap-anywhere">{{ file.name }}</p>
                <p class="text-sm wrap-anywhere text-muted">{{ factsOf(file) }}</p>
@@ -79,7 +76,9 @@ function drop(event: DragEvent): void {
                :action="t('common.delete')"
                @confirm="remove(file.id)"
             >
-               <AppIconButton :label="t('files.delete')" class="text-muted"><IconTrash class="size-5" /></AppIconButton>
+               <AppIconButton :label="t('files.delete', { name: file.name })" class="text-muted"
+                  ><IconTrash class="size-5"
+               /></AppIconButton>
             </AppConfirm>
          </li>
          <li v-for="item in own" :key="item.key" class="py-3 pr-2 pl-4">
@@ -113,6 +112,7 @@ function drop(event: DragEvent): void {
             ><IconUpload class="size-5" />{{ t('files.upload') }}</span
          >
          <span class="text-sm text-muted">{{ t('files.uploadHint') }}</span>
+         <span class="text-sm text-balance text-muted">{{ t('files.orderHint') }}</span>
       </label>
    </section>
 </template>

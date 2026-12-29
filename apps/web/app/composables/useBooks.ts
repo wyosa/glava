@@ -1,20 +1,31 @@
 import type { MaybeRefOrGetter } from 'vue'
 import type { Status } from '#shared/books'
+import type { BookFilter } from '~/lib/bookFilter'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { parseResponse } from 'hono/client'
+import { useParts } from '~/composables/useParts'
 import { api } from '~/lib/api'
 
-export function useBookList(
-   filter: MaybeRefOrGetter<{ search?: string; genre?: string; author?: string }>,
-   enabled: MaybeRefOrGetter<boolean> = true,
-) {
-   return useQuery({
-      key: () => ['books', 'list', toValue(filter)],
-      query: async () => parseResponse(api.books.$get({ query: toValue(filter) })),
-      enabled,
-      // The grid stays while the next one loads.
-      placeholderData: (previous) => previous,
+interface BookWish extends BookFilter {
+   search?: string | undefined
+}
+
+export function useBookList(wish: MaybeRefOrGetter<BookWish>, enabled: MaybeRefOrGetter<boolean> = true) {
+   return useParts(() => {
+      const wanted = toValue(wish)
+      return {
+         key: ['books', 'list', { ...wanted }],
+         load: async (from) => parseResponse(api.catalog.$get({ query: { ...wanted, ...from } })),
+         enabled: toValue(enabled),
+         // The grid stays while the next one loads.
+         placeholderData: (previous) => previous,
+      }
    })
+}
+
+// How many books have a text, a recording or nothing yet.
+export function useHoldings() {
+   return useQuery({ key: ['books', 'holdings'], query: async () => parseResponse(api.catalog.files.$get()) })
 }
 
 export const bookQuery = (id: string) => ({
@@ -34,20 +45,42 @@ export const linksQuery = (id: string, text: string) => ({
 })
 
 export function useSeriesPage(id: MaybeRefOrGetter<string>) {
-   return useQuery({
-      key: () => ['books', 'series', toValue(id)],
-      query: async () => parseResponse(api.series[':id'].$get({ param: { id: toValue(id) } })),
+   return useParts(() => {
+      const param = { id: toValue(id) }
+      return {
+         key: ['books', 'series', param.id],
+         load: async (query) => parseResponse(api.series[':id'].$get({ param, query })),
+      }
    })
 }
 
-export function useMyBooks() {
-   return useQuery({ key: ['books', 'my'], query: async () => parseResponse(api.my.books.$get()) })
+// Every book with a mark of the person at once. Only the list of what is kept on the device needs it.
+export function useMyBooks(enabled: MaybeRefOrGetter<boolean>) {
+   return useQuery({ key: ['books', 'my'], query: async () => parseResponse(api.my.books.$get()), enabled })
+}
+
+export function useShelf(status: MaybeRefOrGetter<Status>) {
+   return useParts(() => {
+      const param = { status: toValue(status) }
+      return {
+         key: ['books', 'shelf', param.status],
+         load: async (query) => parseResponse(api.my.shelves[':status'].$get({ param, query })),
+      }
+   })
+}
+
+// How many books stand on every shelf of the person.
+export function useShelves() {
+   return useQuery({ key: ['books', 'shelves'], query: async () => parseResponse(api.my.shelves.$get()) })
 }
 
 export function useAuthorPage(id: MaybeRefOrGetter<string>) {
-   return useQuery({
-      key: () => ['books', 'author', toValue(id)],
-      query: async () => parseResponse(api.authors[':id'].$get({ param: { id: toValue(id) } })),
+   return useParts(() => {
+      const param = { id: toValue(id) }
+      return {
+         key: ['books', 'author', param.id],
+         load: async (query) => parseResponse(api.authors[':id'].$get({ param, query })),
+      }
    })
 }
 
@@ -62,17 +95,18 @@ export function useAuthors() {
 export type FilterBy = 'genre' | 'author'
 
 // What the grid can be narrowed to; without books an option would lead to an empty page.
-export function useFilterOptions() {
-   const { data: genres } = useGenres()
-   const { data: authors } = useAuthors()
-   return {
-      genre: computed(() => genres.value?.filter(({ books }) => books > 0) ?? []),
-      author: computed(
-         () =>
-            authors.value?.filter(({ written }) => written > 0).map(({ id, name, written }) => ({ id, name, books: written })) ??
-            [],
-      ),
-   }
+export function useFilterOptions(by: FilterBy) {
+   const { data, error, refetch } = by === 'genre' ? useGenres() : useAuthors()
+   const options = computed(() =>
+      data.value
+         ?.map(({ id, name, books, written = books }: { id: string; name: string; books: number; written?: number }) => ({
+            id,
+            name,
+            books: written,
+         }))
+         .filter(({ books }) => books > 0),
+   )
+   return { options, error, refetch }
 }
 
 // Every key of a book starts with 'books', so one call refreshes whatever a change shows up in.
@@ -89,7 +123,11 @@ export function useBookMarks() {
          parseResponse(api.my.books[':id'].chosen.$put({ param: { id }, json: { textId } })),
       onSettled,
    })
-   const { mutateAsync: setStatus } = useMutation({
+   const {
+      mutateAsync: setStatus,
+      variables: marked,
+      isLoading: isMarking,
+   } = useMutation({
       mutation: async ({ id, status }: { id: string; status: Status | null }) =>
          parseResponse(api.my.books[':id'].status.$put({ param: { id }, json: { status } })),
       onSettled,
@@ -105,8 +143,10 @@ export function useBookMarks() {
    })
    // What was just picked, until the book comes back with it: without this the stars blink with the old rating.
    const pickedRating = computed(() => (isLoading.value ? variables.value?.value : undefined))
+   // The same for the heart: a long list comes back part by part.
+   const pickedStatus = computed(() => (isMarking.value ? marked.value?.status : undefined))
    // The list of books hears of it when the reader closes.
    const openText = async (id: string, textId: string) =>
       parseResponse(api.my.books[':id'].opened.$put({ param: { id }, json: { textId } }))
-   return { chooseText, openText, setStatus, setRating, pickedRating }
+   return { chooseText, openText, setStatus, setRating, pickedRating, pickedStatus }
 }

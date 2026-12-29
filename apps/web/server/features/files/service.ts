@@ -3,8 +3,9 @@ import type { Reason } from '../../../shared/refusals'
 import { renameSync } from 'node:fs'
 import { readEpub } from '../../core/epub'
 import { newId } from '../../core/id'
-import { bookPath, removeBookFile, removeUpload } from './disk'
-import { deleteFileRow, insertFile, listFiles, setFileOrder } from './store'
+import { bookPath, removeBookFile, removeUpload, sweepImages } from './disk'
+import { soundInput } from './sound'
+import { deleteFileRow, insertFile, listFiles, listPictures, setFileOrder } from './store'
 
 export { firstText, hasBook, listFiles } from './store'
 
@@ -14,8 +15,9 @@ const byName = new Intl.Collator('ru', { numeric: true })
 export const refuseUpload = (code: Reason['code']) =>
    Object.assign(new Error(code), { status_code: 400, body: JSON.stringify({ code } satisfies Reason) })
 
-async function readDuration(path: string): Promise<number> {
-   const seconds = await Bun.$`ffprobe -v error -show_entries format=duration -of csv=p=0 ${path}`.text().catch(() => '')
+async function readDuration(name: string): Promise<number> {
+   const wanted = ['-show_entries', 'format=duration', '-of', 'csv=p=0']
+   const seconds = await Bun.$`ffprobe -v error ${wanted} ${soundInput(name)}`.text().catch(() => '')
    const duration = Math.round(Number.parseFloat(seconds) * 1000)
    if (!(duration > 0)) {
       throw refuseUpload('fileDamaged')
@@ -47,7 +49,7 @@ export async function addFile(upload: {
    renameSync(upload.path, bookPath(path))
 
    try {
-      const durationMs = type === 'audio' ? await readDuration(bookPath(path)) : 0
+      const durationMs = type === 'audio' ? await readDuration(path) : 0
       const pages = type === 'epub' ? await countPages(bookPath(path)) : null
       insertFile({ id, bookId, type, path, name, size, durationMs, pages })
    } catch (error) {
@@ -65,6 +67,11 @@ export async function addFile(upload: {
 export function deleteFile(file: { id: string; path: string }): void {
    deleteFileRow(file.id)
    removeBookFile(file.path)
+}
+
+// Every change of a cover or an avatar leaves the old picture behind, and so does a form nobody saves.
+export function sweepPictures(): void {
+   sweepImages(new Set(listPictures()))
 }
 
 export function deleteBookFiles(bookId: string): void {

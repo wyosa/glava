@@ -25,7 +25,7 @@ const shown = computed(() => books.slice(0, hasMore.value ? columns.value - 1 : 
          :to="to"
          class="flex aspect-2/3 flex-col items-center justify-center gap-3 self-end rounded-xl bg-surface p-2 text-center text-sm font-semibold text-primary transition hover:bg-soft"
       >
-         <span class="grid size-10 place-items-center rounded-full bg-white"><IconChevronRight class="size-5" /></span>
+         <span class="grid size-10 place-items-center rounded-full bg-raised"><IconChevronRight class="size-5" /></span>
          {{ t('common.showMore') }}
       </NuxtLink>
    </div>

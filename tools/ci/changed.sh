@@ -40,14 +40,5 @@ case "${1:-}" in
 esac
 
 if touches '^(\.github|\.husky|deploy|tools)/|^[^/]*\.(json|lock|yaml)$'; then task repo:check; fi
-if touches '^apps/asr/'; then
-   if [[ -d apps/asr/vendor ]]; then
-      task check:asr
-   else
-      echo '⏭️ apps/asr is not set up here, so only CI checks it'
-   fi
-fi
-if touches '^apps/web/'; then
-   echo '⏳ apps/web has changed: the linter says nothing for two or three minutes'
-   task check
-fi
+if touches '^apps/asr/'; then task ci:asr; fi
+if touches '^apps/web/'; then task app:web:check; fi

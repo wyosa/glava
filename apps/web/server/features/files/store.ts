@@ -1,7 +1,7 @@
 import type { FileType } from '../../../shared/books'
 import { and, eq } from 'drizzle-orm'
 import { db } from '../../core/db'
-import { books, files } from '../../core/schema'
+import { authors, books, files, users } from '../../core/schema'
 
 export function hasBook(id: string): boolean {
    return db.select({ id: books.id }).from(books).where(eq(books.id, id)).get() !== undefined
@@ -18,6 +18,19 @@ export function listFiles(bookId: string, type?: FileType) {
       .where(and(eq(files.bookId, bookId), type && eq(files.type, type)))
       .orderBy(files.position)
       .all()
+}
+
+// listPictures names the address of every picture that somebody sees or may still cut anew.
+export function listPictures(): string[] {
+   const { image, banner, imageEdit, bannerEdit } = users
+   const people = db.select({ image, banner, imageEdit, bannerEdit }).from(users).all()
+   return [
+      ...db.select({ address: books.cover }).from(books).all(),
+      ...db.select({ address: authors.photo }).from(authors).all(),
+      ...people.flatMap((person) =>
+         [person.image, person.banner, person.imageEdit?.source, person.bannerEdit?.source].map((address) => ({ address })),
+      ),
+   ].flatMap(({ address }) => address ?? [])
 }
 
 export function insertFile(file: typeof files.$inferInsert): void {

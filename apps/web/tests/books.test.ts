@@ -4,30 +4,22 @@ import { Buffer } from 'node:buffer'
 import { readdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { zipSync } from 'fflate'
 import { removeUpload, sweepUploads, uploadPath, uploadsFolder } from '../server/features/files/disk'
-import { register, send } from './client'
+import { addBook, emptyBook, register, send, written } from './client'
 
 const json = async (response: Response) => (await response.json()) as never
 const base64 = (text: string) => Buffer.from(text).toString('base64')
 
 const input = (title: string, author: string, genres: string[] = []) => ({
+   ...emptyBook,
    title,
-   description: '',
-   cover: null,
-   age: null,
-   year: null,
-   language: null,
-   series: null,
-   authors: [{ name: author, role: 'author' }],
+   authors: written(author),
    genres,
 })
 
 let editor: { cookie: string }
 let reader: { cookie: string; id: string }
 
-async function addBook(title: string, author: string, genres?: string[]): Promise<string> {
-   const { id } = await json(await send('POST', '/books', { cookie: editor.cookie, body: input(title, author, genres) }))
-   return id
-}
+const addBy = async (title: string, author: string, genres?: string[]) => addBook(editor.cookie, input(title, author, genres))
 
 // upload sends the file in two parts, as after a lost connection.
 async function upload(cookie: string, bookId: string, name: string, bytes: Uint8Array<ArrayBuffer>): Promise<number> {
@@ -80,8 +72,8 @@ beforeAll(async () => {
 
 describe('search', () => {
    test('finds by the start of a word in the title and the author, with «е» for «ё»', async () => {
-      const id = await addBook('Чёрный обелиск', 'Эрих Мария Ремарк')
-      await addBook('Зелёная миля', 'Стивен Кинг')
+      const id = await addBy('Чёрный обелиск', 'Эрих Мария Ремарк')
+      await addBy('Зелёная миля', 'Стивен Кинг')
 
       for (const query of ['черный', 'ЧЁРН', 'ремарк обел', 'рем']) {
          const found: Card[] = await json(
@@ -97,13 +89,13 @@ describe('search', () => {
 
    test('keeps a year before our era', async () => {
       const body = { ...input('Антигона', 'Софокл'), year: -442 }
-      const { id }: { id: string } = await json(await send('POST', '/books', { cookie: editor.cookie, body }))
+      const id = await addBook(editor.cookie, body)
       expect(await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))).toMatchObject({ year: -442 })
    })
 
    test('tells the year, the pages, the formats and the length of what it found', async () => {
       const body = { ...input('Игра в бисер', 'Герман Гессе'), year: 1943 }
-      const { id }: { id: string } = await json(await send('POST', '/books', { cookie: editor.cookie, body }))
+      const id = await addBook(editor.cookie, body)
       const find = async (): Promise<Card | undefined> => {
          const cards: Card[] = await json(await send('GET', '/books?search=бисер', { cookie: reader.cookie }))
          return cards[0]
@@ -121,18 +113,73 @@ describe('search', () => {
    })
 
    test('follows a renamed author', async () => {
-      const id = await addBook('Письма', 'Опечатка')
+      const id = await addBy('Письма', 'Опечатка')
       const book: { authors: { id: string }[] } = await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
       const body = { name: 'Франц Кафка', photo: null, bio: '' }
       await send('PUT', `/authors/${book.authors[0]?.id}`, { cookie: editor.cookie, body })
       const found: Card[] = await json(await send('GET', '/books?search=кафка', { cookie: reader.cookie }))
       expect(found.map((card) => card.id)).toEqual([id])
    })
+
+   test('finds the books of a series by its name, in their order, and follows the name', async () => {
+      const add = async (title: string, seriesNumber: number) =>
+         addBook(editor.cookie, { ...input(title, 'Терри Пратчетт'), series: 'Плоский мир: Чёрные ведьмы', seriesNumber })
+      const find = async (query: string): Promise<string[]> => {
+         const cards: Card[] = await json(
+            await send('GET', `/books?search=${encodeURIComponent(query)}`, { cookie: reader.cookie }),
+         )
+         return cards.map(({ title }) => title)
+      }
+      // The shorter title fits better by itself, but the number decides.
+      await add('Вещие сестрички', 2)
+      await add('Творцы заклинаний и ещё несколько слов', 1)
+      const titles = ['Творцы заклинаний и ещё несколько слов', 'Вещие сестрички']
+      expect(await find('плоский мир')).toEqual(titles)
+      expect(await find('ЧЕРНЫЕ ведьм')).toEqual(titles)
+      expect(await find('пратчетт плоск сестр')).toEqual(['Вещие сестрички'])
+
+      const all: { id: string; name: string }[] = await json(await send('GET', '/series', { cookie: editor.cookie }))
+      const series = all.find(({ name }) => name.startsWith('Плоский'))
+      await send('PUT', `/series/${series?.id}`, { cookie: editor.cookie, body: { name: 'Ведьмы Ланкра' } })
+      expect(await find('ланкра')).toEqual(titles)
+      expect(await find('плоский')).toEqual([])
+      await send('DELETE', `/series/${series?.id}`, { cookie: editor.cookie })
+      expect(await find('ланкра')).toEqual([])
+      expect(await find('сестрички')).toEqual(['Вещие сестрички'])
+   })
+
+   test('does not mix the books of two series', async () => {
+      for (const seriesNumber of [1, 2]) {
+         for (const series of ['Алый цикл', 'Белый цикл']) {
+            await addBook(editor.cookie, { ...input(`Том ${seriesNumber}`, 'Двухрядов'), series, seriesNumber })
+         }
+      }
+      const cards: Card[] = await json(await send('GET', '/books?search=двухрядов', { cookie: reader.cookie }))
+      const found = cards.map(({ series }) => series)
+      expect([found[0], found[2]]).toEqual([found[1], found[3]] as never)
+      expect(cards.map(({ seriesNumber }) => seriesNumber)).toEqual([1, 2, 1, 2])
+   })
+})
+
+test('a book is saved while the worker writes', async () => {
+   const path = `${process.env.DATA_DIR}/glava.db`
+   const script = `
+      const db = new (require('bun:sqlite').Database)(process.argv[1])
+      db.run('begin immediate')
+      db.run("insert into genres (id, name) values ('worker', 'Работник')")
+      console.log('writes')
+      await Bun.sleep(300)
+      db.run('commit')`
+   const worker = Bun.spawn([process.execPath, '-e', script, path], { stdout: 'pipe', stderr: 'inherit' })
+   await worker.stdout.getReader().read()
+   const body = { ...input('Не вовремя', 'Автор'), series: 'Занятая серия' }
+   expect((await send('POST', '/books', { cookie: editor.cookie, body })).status).toBe(200)
+   expect(await worker.exited).toBe(0)
 })
 
 test('a name in the form joins what is there already', async () => {
-   await addBook('Первая', 'Пётр Иванов', ['Приключения'])
-   const id = await addBook('Вторая', 'петр иванов', ['приключения'])
+   await addBy('Первая', 'Пётр Иванов', ['Приключения'])
+   const id = await addBy('Вторая', 'петр иванов', ['приключения'])
    const book: { more: Card[]; genres: { id: string }[] } = await json(
       await send('GET', `/books/${id}`, { cookie: reader.cookie }),
    )
@@ -142,8 +189,8 @@ test('a name in the form joins what is there already', async () => {
 })
 
 test('the filter by author leaves out what the person only translated and joins the others', async () => {
-   const own = await addBook('Доктор Живаго', 'Борис Пастернак', ['Роман'])
-   const poems = await addBook('Сестра моя — жизнь', 'Борис Пастернак')
+   const own = await addBy('Доктор Живаго', 'Борис Пастернак', ['Роман'])
+   const poems = await addBy('Сестра моя – жизнь', 'Борис Пастернак')
    const hamlet = {
       ...input('Гамлет', 'Уильям Шекспир'),
       authors: [
@@ -151,7 +198,7 @@ test('the filter by author leaves out what the person only translated and joins 
          { name: 'Борис Пастернак', role: 'translator' },
       ],
    }
-   await send('POST', '/books', { cookie: editor.cookie, body: hamlet })
+   await addBook(editor.cookie, hamlet)
 
    const get = async (path: string) => json(await send('GET', path, { cookie: reader.cookie }))
    const authors: { id: string; name: string; books: number; written: number }[] = await get('/authors')
@@ -169,11 +216,8 @@ test('the filter by author leaves out what the person only translated and joins 
 })
 
 test('the books of a series stand by their numbers, and the ones without a number last', async () => {
-   const add = async (title: string, seriesNumber: number | null): Promise<string> => {
-      const body = { ...input(title, 'Джордж Мартин'), series: 'Песнь Льда и Пламени', seriesNumber }
-      const { id } = await json(await send('POST', '/books', { cookie: editor.cookie, body }))
-      return id
-   }
+   const add = async (title: string, seriesNumber: number | null) =>
+      addBook(editor.cookie, { ...input(title, 'Джордж Мартин'), series: 'Песнь Льда и Пламени', seriesNumber })
    const second = await add('Битва королей', 2)
    await add('Мир Льда и Пламени', null)
    const first = await add('Игра престолов', 1)
@@ -200,7 +244,7 @@ test('the books of a series stand by their numbers, and the ones without a numbe
 
 describe('rights', () => {
    test('a reader changes no books and a guest sees none', async () => {
-      const id = await addBook('Закрытая', 'Автор')
+      const id = await addBy('Закрытая', 'Автор')
       const body = input('Моя', 'Я')
       expect((await send('POST', '/books', { cookie: reader.cookie, body })).status).toBe(403)
       expect((await send('PUT', `/books/${id}`, { cookie: reader.cookie, body })).status).toBe(403)
@@ -214,7 +258,7 @@ describe('rights', () => {
 
 describe('files', () => {
    test('audio goes in parts, keeps the order of its names and answers ranges', async () => {
-      const id = await addBook('Со звуком', 'Чтец')
+      const id = await addBy('Со звуком', 'Чтец')
       const bytes = await tone(4)
       expect(await upload(editor.cookie, id, 'Часть 10.mp3', bytes)).toBe(204)
       expect(await upload(editor.cookie, id, 'Часть 2.mp3', await tone(2))).toBe(204)
@@ -238,13 +282,21 @@ describe('files', () => {
    })
 
    test('a recording that does not open is refused with a reason', async () => {
-      const id = await addBook('С битым звуком', 'Чтец')
+      const id = await addBy('С битым звуком', 'Чтец')
       expect(await upload(editor.cookie, id, 'broken.mp3', new Uint8Array(1000))).toBe(400)
       expect(await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))).toMatchObject({ files: [] })
    })
 
+   test('a playlist that calls itself a recording is not opened', async () => {
+      const id = await addBy('С подвохом', 'Чтец')
+      expect(await upload(editor.cookie, id, 'real.mp3', await tone(1))).toBe(204)
+      const { files }: { files: { id: string }[] } = await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+      const playlist = new TextEncoder().encode(`ffconcat version 1.0\nfile ${files[0]?.id}.mp3\n`)
+      expect(await upload(editor.cookie, id, 'fake.mp3', playlist)).toBe(400)
+   })
+
    test('the same recording sent twice stands in the book once, and nothing is left of the uploads', async () => {
-      const id = await addBook('С повтором', 'Чтец')
+      const id = await addBy('С повтором', 'Чтец')
       const bytes = await tone(1)
       expect(await upload(editor.cookie, id, 'a.mp3', bytes)).toBe(204)
       expect(await upload(editor.cookie, id, 'a.mp3', bytes)).toBe(204)
@@ -277,7 +329,7 @@ describe('files', () => {
    })
 
    test('a book keeps several texts, and an editor names them', async () => {
-      const id = await addBook('С текстами', 'Писатель')
+      const id = await addBy('С текстами', 'Писатель')
       await upload(editor.cookie, id, 'a.epub', epubOf(1800))
       await upload(editor.cookie, id, 'b.epub', epubOf(1800 * 2))
       // The browser sends a file once more when the answer is lost.
@@ -301,7 +353,7 @@ describe('files', () => {
    })
 
    test('the choice of a text is remembered until it is taken back or the text is deleted', async () => {
-      const id = await addBook('С выбором', 'Писатель')
+      const id = await addBy('С выбором', 'Писатель')
       await upload(editor.cookie, id, 'a.epub', epubOf(1800))
       await upload(editor.cookie, id, 'b.epub', epubOf(1800 * 2))
       interface Read {
@@ -348,7 +400,7 @@ describe('files', () => {
    })
 
    test('the pages come from the EPUB and go with it, and nobody types them', async () => {
-      const id = await addBook('Со страницами', 'Писатель')
+      const id = await addBy('Со страницами', 'Писатель')
       const read = async (): Promise<{ pages: number | null; files: { id: string }[] }> =>
          json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
 
@@ -368,7 +420,7 @@ describe('files', () => {
 
 describe('progress', () => {
    test('follows listening through all files to the end', async () => {
-      const id = await addBook('Слушаю', 'Голос')
+      const id = await addBy('Слушаю', 'Голос')
       await upload(editor.cookie, id, '1.mp3', await tone(2))
       await upload(editor.cookie, id, '2.mp3', await tone(2))
       const read = async (): Promise<{ files: { id: string }[]; progress: { status: string; percent: number } }> =>
@@ -405,7 +457,7 @@ describe('progress', () => {
    })
 
    test('a rating goes by halves from 0.5 to 5', async () => {
-      const id = await addBook('С оценкой', 'Г')
+      const id = await addBy('С оценкой', 'Г')
       const rate = async (value: number | null) =>
          (await send('PUT', `/my/books/${id}/rating`, { cookie: reader.cookie, body: { value } })).status
       const read = async (): Promise<{ rating: number | null; ownRating: number | null }> =>
@@ -424,9 +476,9 @@ describe('progress', () => {
    })
 
    test('the public page shows finished and wanted books and nothing private', async () => {
-      const done = await addBook('Прочитана', 'А')
-      const want = await addBook('Хочу', 'Б')
-      const reading = await addBook('Читаю тайно', 'В')
+      const done = await addBy('Прочитана', 'А')
+      const want = await addBy('Хочу', 'Б')
+      const reading = await addBy('Читаю тайно', 'В')
       const cookie = reader.cookie
       await send('PUT', `/my/books/${done}/status`, { cookie, body: { status: 'done' } })
       await send('PUT', `/my/books/${done}/rating`, { cookie, body: { value: 4.5 } })

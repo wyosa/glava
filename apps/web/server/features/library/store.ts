@@ -31,10 +31,11 @@ export function saveProgress(userId: string, bookId: string, changes: Changes): 
       .run()
 }
 
-// saveTexts leaves the time of the progress alone: a page that comes late is measured by it.
-export function saveTexts(userId: string, bookId: string, texts: Pick<Changes, 'chosenTextId' | 'lastTextId'>): void {
+// saveTexts leaves the time of the progress alone: a page that comes late is measured by it. Of a book nobody has read
+// before, that is the beginning of time.
+export function saveTexts(userId: string, bookId: string, texts: Pick<Changes, 'chosenTextId' | 'lastTextId' | 'percent'>): void {
    db.insert(progress)
-      .values({ userId, bookId, ...texts })
+      .values({ userId, bookId, updatedAt: new Date(0), ...texts })
       .onConflictDoUpdate({ target: [progress.userId, progress.bookId], set: texts })
       .run()
 }
@@ -72,15 +73,6 @@ export function saveRating(userId: string, bookId: string, value: number | null)
       .values({ userId, bookId, value })
       .onConflictDoUpdate({ target: [ratings.userId, ratings.bookId], set: { value } })
       .run()
-}
-
-export function listAudio(bookId: string) {
-   return db
-      .select({ id: files.id, durationMs: files.durationMs })
-      .from(files)
-      .where(and(eq(files.bookId, bookId), eq(files.type, 'audio')))
-      .orderBy(files.position)
-      .all()
 }
 
 const KEPT_POSITIONS = 30
