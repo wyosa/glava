@@ -1,0 +1,117 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request makes the run of the old one useless. Every commit of main is checked.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  HUSKY: "0"
+  COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+  COMMIT_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  repository:
+    name: repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: setup
+        uses: ./.github/actions/setup
+        with:
+          bun: .
+
+      - name: commit messages
+        run: bash tools/ci/commitlint.sh
+
+      - name: workflows, scripts and versions
+        run: task repo:check
+
+      - name: secrets, dependencies and deployment
+        run: task security:check
+
+  web:
+    name: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: setup
+        uses: ./.github/actions/setup
+        with:
+          bun: apps/web
+          ffmpeg: "true"
+
+      - name: format, lint, layers, unused code, types and tests
+        run: task check
+
+  asr:
+    name: asr
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: setup
+        uses: ./.github/actions/setup
+        with:
+          rust: "true"
+
+      - name: build
+        run: task setup:asr
+
+      - name: format and lint
+        run: task check:asr
+
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: setup
+        uses: ./.github/actions/setup
+
+      - name: build, start and scan
+        run: task ci:image
+
+  # The one check a branch protection has to require. A skipped job would count as a success, so it always runs.
+  passed:
+    name: passed
+    if: always()
+    needs: [repository, web, asr, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: check the results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [[ "$result" == success ]]; done

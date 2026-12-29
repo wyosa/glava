@@ -1,0 +1,12 @@
+# The site for the Caddy that already runs on the server: add this to its Caddyfile.
+glava.example.com {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+		-Server
+	}
+	reverse_proxy glava:3000
+}

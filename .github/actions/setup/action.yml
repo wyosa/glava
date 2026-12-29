@@ -1,0 +1,47 @@
+name: setup
+description: install the tools and the dependencies a job asks for
+
+inputs:
+  bun:
+    description: folders, apart by spaces, whose dependencies to install; empty skips bun
+    default: ""
+  ffmpeg:
+    description: install ffmpeg, which the tests of the app run
+    default: "false"
+  rust:
+    description: install the Rust that the image is built with
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: install task
+      uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+      with:
+        version: 3.55.0
+
+    - name: install bun
+      if: inputs.bun != ''
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: package.json
+
+    - name: install dependencies
+      if: inputs.bun != ''
+      shell: bash
+      env:
+        FOLDERS: ${{ inputs.bun }}
+      run: for folder in $FOLDERS; do (cd "$folder" && bun install --frozen-lockfile); done
+
+    - name: install ffmpeg
+      if: inputs.ffmpeg == 'true'
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends -qq ffmpeg
+
+    - name: install rust
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        version="$(sed -n 's/^FROM rust:\([0-9.]*\)-.*/\1/p' deploy/common/docker/web.Dockerfile)"
+        rustup toolchain install "$version" --profile minimal --component clippy,rustfmt
+        rustup default "$version"

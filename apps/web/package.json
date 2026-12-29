@@ -1,0 +1,81 @@
+{
+   "name": "web",
+   "type": "module",
+   "version": "0.0.0",
+   "private": true,
+   "scripts": {
+      "postinstall": "bun --bun nuxt prepare",
+      "dev": "bun --bun nuxt dev",
+      "worker": "bun --watch server/worker.ts",
+      "build": "bun --bun nuxt build && bun build server/worker.ts --target=bun --outfile=.output/worker.mjs",
+      "db:generate": "bun --bun drizzle-kit generate",
+      "typecheck": "bun --bun nuxt typecheck",
+      "lint": "eslint . --max-warnings 0",
+      "lint:layers": "bun run --bun depcruise app server --config .dependency-cruiser.mjs",
+      "lint:unused": "bun run --bun knip",
+      "format": "prettier . --write",
+      "format:check": "prettier . --check",
+      "test": "bun test"
+   },
+   "dependencies": {
+      "@fontsource-variable/eb-garamond": "^6.0.1",
+      "@fontsource-variable/literata": "^6.0.2",
+      "@fontsource-variable/lora": "^6.0.1",
+      "@fontsource-variable/merriweather": "^6.0.1",
+      "@fontsource-variable/source-serif-4": "^6.0.2",
+      "@fontsource-variable/wix-madefor-text": "^6.0.2",
+      "@hono/zod-validator": "^0.9.3",
+      "@pinia/colada": "^2.0.4",
+      "@pinia/colada-nuxt": "^1.2.2",
+      "@pinia/nuxt": "^1.0.4",
+      "@tabler/icons-vue": "^3.63.0",
+      "@tus/file-store": "^2.1.4",
+      "@tus/server": "^2.4.13",
+      "@vueuse/core": "^15.1.0",
+      "better-auth": "1.7.32",
+      "drizzle-orm": "0.45.4",
+      "fflate": "^0.8.4",
+      "foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
+      "hono": "5.0.6",
+      "jose": "^6.3.1",
+      "nuxt": "4.7.1",
+      "pinia": "^4.1.1",
+      "reka-ui": "^2.13.1",
+      "tailwind-merge": "^3.7.3",
+      "tus-js-client": "^4.3.1",
+      "vue": "^3.5.48",
+      "vue-router": "^5.7.7",
+      "zod": "^4.6.7"
+   },
+   "devDependencies": {
+      "@antfu/eslint-config": "^10.0.0",
+      "@tailwindcss/vite": "^4.3.5",
+      "@types/bun": "^1.5.0",
+      "@typescript-eslint/eslint-plugin": "^8.79.0",
+      "@vite-pwa/nuxt": "1.1.1",
+      "dependency-cruiser": "18.9.1",
+      "drizzle-kit": "0.31.11",
+      "eslint": "^10.17.0",
+      "eslint-config-prettier": "^10.2.0",
+      "knip": "^6.59.0",
+      "prettier": "^3.10.3",
+      "tailwindcss": "^4.3.5",
+      "typescript": "6.0.3",
+      "vue-tsc": "3.4.5"
+   },
+   "overrides": {
+      "@esbuild-kit/core-utils": {
+         "esbuild": "^0.25.12"
+      },
+      "micromark-extension-math": {
+         "katex": "^0.18.2"
+      },
+      "readdir-glob": {
+         "minimatch": "^11.0.30"
+      },
+      "tar": "^8.0.2",
+      "workbox-build": {
+         "glob": "^14.0.9"
+      }
+   }
+}

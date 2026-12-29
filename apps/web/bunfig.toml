@@ -1,0 +1,6 @@
+# Run Node-compatible CLI tools with Bun, including nested scripts.
+[run]
+bun = true
+
+[test]
+preload = ["./tests/setup.ts"]

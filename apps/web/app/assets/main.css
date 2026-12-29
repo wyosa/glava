@@ -1,0 +1,250 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/wix-madefor-text/wght.css';
+
+/* The tokens are measured on the screenshots of ./design; primary and navy are the book and the word of the logo. */
+@theme {
+   --font-sans: 'Wix Madefor Text Variable', system-ui, sans-serif;
+
+   --color-ink: #14182e;
+   --color-muted: #6b7090;
+   --color-line: #e8e8f0;
+   --color-surface: #f4f4fb;
+   --color-soft: #e6eef9;
+   --color-primary: #2a62af;
+   --color-primary-strong: #1a4a94;
+   --color-navy: #0a1e78;
+   --color-accent: #f04e16;
+   --color-accent-soft: #ffede3;
+   --color-danger: #e5243b;
+   --color-want: #e5243b;
+   --color-reading: #f09000;
+   --color-done: #53a98c;
+
+   /* The reader: data-theme on the document changes them. */
+   --color-page: #ffffff;
+   --color-panel: #ffffff;
+   --color-page-ink: #14182e;
+   --color-knob: var(--color-primary);
+
+   --shadow-float: 0 4px 24px rgb(20 24 46 / 0.12);
+   --shadow-field: 0 1px 8px rgb(20 24 46 / 0.12);
+   --shadow-book: 0 1px 2px rgb(20 24 46 / 0.16), 0 8px 16px -4px rgb(20 24 46 / 0.24);
+   --shadow-book-raised: 0 1px 3px rgb(20 24 46 / 0.16), 0 10px 20px -5px rgb(20 24 46 / 0.28);
+   --container-page: 96rem;
+}
+
+@layer base {
+   html {
+      @apply bg-white font-sans text-ink antialiased;
+      -webkit-tap-highlight-color: transparent;
+   }
+
+   [data-theme='sepia'] {
+      --color-page: #f7f0e0;
+      --color-panel: #efe5cf;
+      --color-page-ink: #41362a;
+      --color-surface: #e5d8bc;
+      --color-muted: #7a6a55;
+   }
+
+   [data-theme='gray'] {
+      --color-page: #47484c;
+      --color-panel: #38393d;
+      --color-page-ink: #e6e6ea;
+      --color-surface: #4a4b50;
+      --color-muted: #b7b8c0;
+      --color-primary: #8fb8f2;
+      --color-knob: #ffffff;
+   }
+
+   [data-theme='dark'] {
+      --color-page: #07090f;
+      --color-panel: #212121;
+      --color-page-ink: #c9cad3;
+      --color-surface: #303033;
+      --color-muted: #9c9da8;
+      --color-primary: #7eaaf0;
+      --color-knob: #ffffff;
+   }
+
+   button:not(:disabled),
+   [role='option'] {
+      cursor: pointer;
+   }
+
+   :focus-visible {
+      @apply outline-2 outline-offset-2 outline-primary;
+   }
+}
+
+@utility glass {
+   @apply border border-black/8 bg-white/75 shadow-float backdrop-blur-xl;
+}
+
+@layer components {
+   /* Closing has keyframes of its own: Reka removes at once what closes under the name it opened with. */
+   .fade[data-state='open'] {
+      animation: fade-in 0.2s ease-out;
+   }
+
+   .fade[data-state='closed'] {
+      animation: fade-out 0.15s ease-in forwards;
+   }
+
+   .sheet[data-state='open'] {
+      animation: sheet-in 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+   }
+
+   .sheet[data-state='closed'] {
+      animation: sheet-out 0.2s ease-in forwards;
+   }
+
+   /* A window at a button grows out of that button. The shadow follows the pointer too, and a thin line around both keeps
+      them apart from a panel of the same colour. */
+   .popover {
+      transform-origin: var(--reka-popover-content-transform-origin);
+      filter: drop-shadow(0 0 1px color-mix(in srgb, var(--color-page-ink) 40%, transparent))
+         drop-shadow(0 8px 20px rgb(20 24 46 / 0.18));
+   }
+
+   .popover[data-state='open'] {
+      animation: popover-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+   }
+
+   .popover[data-state='closed'] {
+      animation: popover-out 0.12s ease-in forwards;
+   }
+
+   /* An iPhone that saves its battery does not start a video and draws a large button over it. The first frame is enough. */
+   .moving::-webkit-media-controls-start-playback-button {
+      display: none;
+   }
+
+   /* A cover as a bound book: the edge of the spine, its fold, the lit top and the shaded bottom. */
+   .book {
+      @apply relative overflow-hidden;
+      border-radius: 2px 4px 4px 2px;
+   }
+
+   .book::after {
+      @apply pointer-events-none absolute inset-0;
+      content: '';
+      border-radius: inherit;
+      background: linear-gradient(
+         to right,
+         rgb(0 0 0 / 0.24),
+         rgb(0 0 0 / 0.16) 0.8%,
+         rgb(255 255 255 / 0.32) 1.2%,
+         rgb(255 255 255 / 0.12) 1.8%,
+         rgb(255 255 255 / 0.08) 2.8%,
+         rgb(0 0 0 / 0.16) 3.6%,
+         rgb(0 0 0 / 0.14) 4.5%,
+         rgb(255 255 255 / 0.22) 5.1%,
+         rgb(255 255 255 / 0.18) 5.6%,
+         transparent 7%
+      );
+      box-shadow:
+         inset 0 0 0 0.5px rgb(0 0 0 / 0.12),
+         inset 0 1px rgb(255 255 255 / 0.22),
+         inset 0 -2px 2px -1px rgb(0 0 0 / 0.26);
+   }
+
+   /* The open tab of a card index: at the bottom it widens in two curves and flows into the sheet below. */
+   .folder-tab[data-state='active'] {
+      @apply relative bg-surface;
+   }
+
+   .folder-tab[data-state='active']::before,
+   .folder-tab[data-state='active']::after {
+      @apply absolute bottom-0 size-4;
+      content: '';
+      background: radial-gradient(circle at var(--away) 0, transparent calc(1rem - 0.5px), var(--color-surface) 1rem);
+   }
+
+   .folder-tab[data-state='active']::before {
+      --away: 0;
+
+      right: 100%;
+   }
+
+   .folder-tab[data-state='active']::after {
+      --away: 100%;
+
+      left: 100%;
+   }
+
+   .folder-tab:first-child::before {
+      display: none;
+   }
+
+   /* A row that scrolls sideways to the edge of the screen. */
+   .shelf {
+      @apply flex gap-4 overflow-x-auto scroll-smooth;
+      scrollbar-width: none;
+   }
+}
+
+@keyframes fade-in {
+   from {
+      opacity: 0;
+   }
+}
+
+@keyframes fade-out {
+   to {
+      opacity: 0;
+   }
+}
+
+@keyframes popover-in {
+   from {
+      opacity: 0;
+      scale: 0.94;
+   }
+}
+
+@keyframes popover-out {
+   to {
+      opacity: 0;
+      scale: 0.97;
+   }
+}
+
+@keyframes sheet-in {
+   from {
+      opacity: 0;
+      translate: var(--sheet-away, 0 100%);
+   }
+}
+
+@keyframes sheet-out {
+   to {
+      opacity: 0;
+      translate: var(--sheet-away, 0 100%);
+   }
+}
+
+/* The window in the middle is shifted by half of itself already, so it moves only down from there. */
+@variant md {
+   .sheet {
+      --sheet-away: -50% -40%;
+   }
+}
+
+/* Nothing moves, but windows still fade: without that they blink. A spinner this fast would only flicker. */
+@media (prefers-reduced-motion: reduce) {
+   *:not(.fade, .sheet, .animate-spin),
+   ::before,
+   ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+   }
+
+   .sheet[data-state='open'] {
+      animation-name: fade-in;
+   }
+
+   .sheet[data-state='closed'] {
+      animation-name: fade-out;
+   }
+}

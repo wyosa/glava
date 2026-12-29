@@ -1,0 +1,111 @@
+export const THEMES = ['light', 'sepia', 'gray', 'dark'] as const
+export type Theme = (typeof THEMES)[number]
+export const FONTS = ['literata', 'source', 'lora', 'merriweather', 'garamond', 'wix'] as const
+export type Font = (typeof FONTS)[number]
+type Flow = 'paginated' | 'scrolled'
+
+export interface ReaderLook {
+   theme: Theme
+   // A page can only be darker than the screen shows it: 100 leaves it alone.
+   brightness: number
+   font: Font
+   size: number
+   lineHeight: number
+   // Pixels at both sides of the text on a phone.
+   margin: number
+   // A share of a wide screen, its own for pages and for scrolling; null until the person chooses.
+   width: Record<Flow, number | null>
+   flow: Flow
+   isJustified: boolean
+   isHyphenated: boolean
+}
+
+export const defaultLook: ReaderLook = {
+   theme: 'light',
+   brightness: 100,
+   font: 'literata',
+   size: 100,
+   lineHeight: 1.5,
+   margin: 24,
+   width: { paginated: null, scrolled: null },
+   flow: 'paginated',
+   isJustified: true,
+   isHyphenated: true,
+}
+
+export const isDefault = (look: ReaderLook) => JSON.stringify(look) === JSON.stringify(defaultLook)
+
+// The same colours as in main.css: the frame of a book does not see the styles of the page.
+export const themeColors: Record<Theme, { page: string; ink: string; link: string; mark: string }> = {
+   light: { page: '#ffffff', ink: '#14182e', link: '#2a62af', mark: '#ffe08a' },
+   sepia: { page: '#f7f0e0', ink: '#41362a', link: '#8a4b14', mark: '#f0c96a' },
+   gray: { page: '#47484c', ink: '#e6e6ea', link: '#b4ccff', mark: '#7a6420' },
+   dark: { page: '#07090f', ink: '#c9cad3', link: '#9aa0ff', mark: '#5c4a12' },
+}
+
+interface Size {
+   width: number
+   height: number
+}
+
+// The widest text until the person chooses: two pages side by side or one column of comfortable lines.
+const WIDEST: Record<Flow, number> = { paginated: 1400, scrolled: 680 }
+const NARROWEST = 400
+const SIDE = 64
+// Two pages stand side by side on a wide screen and on a phone that lies.
+const SPREAD_WIDTH = 960
+const SPREAD_RATIO = 1.5
+// Without this much between them two pages read as one.
+const SPREAD_SIDE = 24
+
+// A phone in any position: there the text takes the whole width, and the person sets its margins.
+export const isPhone = ({ width, height }: Size) => width < 768 || height < 500
+
+const sideOf = (look: ReaderLook, size: Size) => (isPhone(size) ? look.margin : Math.min(SIDE, size.width * 0.07))
+
+// narrowestShare and shareOf count in percents of the screen.
+export const narrowestShare = (width: number) => Math.min(100, Math.ceil((NARROWEST / width) * 100))
+
+export function shareOf(look: ReaderLook, size: Size): number {
+   if (isPhone(size)) {
+      return 100
+   }
+   const sides = look.flow === 'scrolled' ? 2 : 1
+   const share = look.width[look.flow] ?? Math.round(((WIDEST[look.flow] + sides * sideOf(look, size)) / size.width) * 100)
+   return Math.min(100, Math.max(narrowestShare(size.width), share))
+}
+
+function verticalMargin(look: ReaderLook, size: Size): number {
+   if (look.flow === 'scrolled') {
+      // Room for the buttons to the neighbouring chapters.
+      return 112
+   }
+   if (size.height < 500) {
+      return 40
+   }
+   return isPhone(size) ? 56 : 72
+}
+
+interface PageLayout {
+   columns: number
+   // The widest column in pixels, with half of the space to its neighbour at each side when the book is cut into pages.
+   column: number
+   // The space at the sides and between the pages, in percents, as foliate counts it.
+   gap: number
+   // The space over and under the text, in pixels.
+   margin: number
+}
+
+export function pageLayout(look: ReaderLook, size: Size): PageLayout {
+   const { width, height } = size
+   const margin = verticalMargin(look, size)
+   const total = (width * shareOf(look, size)) / 100
+   const side = sideOf(look, size)
+   if (look.flow === 'scrolled') {
+      return { columns: 1, column: total - 2 * side, gap: (side / (width + side)) * 100, margin }
+   }
+   const isSpread = width > height && (total >= SPREAD_WIDTH || total >= height * SPREAD_RATIO)
+   const columns = isSpread ? 2 : 1
+   const space = isSpread ? Math.max(SPREAD_SIDE, side) : side
+   return { columns, column: (total - space) / columns, gap: (space / total) * 100, margin }
+}

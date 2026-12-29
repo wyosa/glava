@@ -1,0 +1,3 @@
+# Run Node-compatible CLI tools with Bun.
+[run]
+bun = true

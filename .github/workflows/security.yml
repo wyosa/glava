@@ -1,0 +1,47 @@
+name: security
+
+# Looks at main again every week, so an advisory published since the last change shows up without a push. GitHub writes
+# to the owner when a scheduled run fails.
+on:
+  schedule:
+    - cron: "30 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: setup
+        uses: ./.github/actions/setup
+        with:
+          bun: .
+
+      - name: known vulnerabilities
+        run: task security:deps
+
+  # The image builds anew, so it takes the packages Debian has fixed since.
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: setup
+        uses: ./.github/actions/setup
+
+      - name: build, start and scan
+        run: task ci:image

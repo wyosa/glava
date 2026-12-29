@@ -1,0 +1,30 @@
+import { expect, test } from 'bun:test'
+import { bookTitle, playingTitle } from '../app/lib/titles'
+
+const martin = { name: 'Джордж Мартин', role: 'author' } as const
+
+test('a book is named by its author, title and year', () => {
+   expect(bookTitle({ title: 'Битва королей', year: 2008, authors: [martin] })).toBe('Джордж Мартин. Битва королей (2008)')
+})
+
+test('a book without a year or an author is named by the rest', () => {
+   expect(bookTitle({ title: 'Битва королей', year: null, authors: [martin] })).toBe('Джордж Мартин. Битва королей')
+   expect(bookTitle({ title: 'Битва королей', year: 2008, authors: [] })).toBe('Битва королей (2008)')
+})
+
+test('the name of a book has all its authors, but no translators or narrators', () => {
+   const authors = [
+      { name: 'Аркадий Стругацкий', role: 'author' },
+      { name: 'Иван Петров', role: 'narrator' },
+      { name: 'Борис Стругацкий', role: 'author' },
+      { name: 'Анна Иванова', role: 'translator' },
+   ] as const
+   expect(bookTitle({ title: 'Пикник на обочине', year: 1972, authors: [...authors] })).toBe(
+      'Аркадий Стругацкий, Борис Стругацкий. Пикник на обочине (1972)',
+   )
+})
+
+test('the chapter that plays goes before its book', () => {
+   expect(playingTitle('Глава 1', 'Триумфальная арка')).toBe('Глава 1 / Триумфальная арка')
+   expect(playingTitle(undefined, 'Триумфальная арка')).toBe('Триумфальная арка')
+})

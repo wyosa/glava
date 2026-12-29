@@ -1,0 +1,42 @@
+name: glava
+
+services:
+  web: &app
+    image: glava
+    container_name: glava
+    build:
+      context: ../..
+      dockerfile: deploy/common/docker/web.Dockerfile
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    env_file: .env
+    environment:
+      APP_URL: https://${APP_HOST:?}
+      AUTH_SECRET: ${AUTH_SECRET:?}
+    volumes:
+      - data:/data
+    networks: [default, proxy]
+
+  # Finds chapters in audio. It gives the processor up to the site: people listen while it works for hours.
+  worker:
+    <<: *app
+    container_name: glava-worker
+    command: [bun, .output/worker.mjs]
+    cpu_shares: 128
+    healthcheck:
+      disable: true
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [default]
+
+volumes:
+  # The database and the files of the books: back this one up.
+  data:
+
+networks:
+  # The network of the Caddy that already runs on the server: it reaches the site as glava:3000.
+  proxy:
+    external: true
+    name: ${CADDY_NETWORK:-proxy}

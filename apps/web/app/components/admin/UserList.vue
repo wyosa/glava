@@ -1,0 +1,60 @@
+<script setup lang="ts">
+import type { Role } from '#shared/roles'
+import { isRealEmail } from '#shared/providers'
+import AppAvatar from '~/components/ui/AppAvatar.vue'
+import AppButton from '~/components/ui/AppButton.vue'
+import AppLoading from '~/components/ui/AppLoading.vue'
+import AppRefusal from '~/components/ui/AppRefusal.vue'
+import AppSelect from '~/components/ui/AppSelect.vue'
+import { useAction } from '~/composables/useAction'
+import { useSession } from '~/composables/useSession'
+import { useUsers } from '~/composables/useUsers'
+import { roleOptions } from '~/lib/roles'
+
+const { user: me } = useSession()
+const { users, error: loadError, refetch, setRole, setBan } = useUsers()
+
+const { error: roleError, run: changeRole } = useAction(async (userId: string, role: Role) =>
+   setRole.mutateAsync({ userId, role }),
+)
+const { error: banError, run: changeBan } = useAction(async (userId: string, banned: boolean) =>
+   setBan.mutateAsync({ userId, banned }),
+)
+</script>
+
+<template>
+   <section class="space-y-4">
+      <h2 class="text-xl leading-10 font-bold">
+         Люди <span class="font-medium text-muted">{{ users?.length }}</span>
+      </h2>
+      <AppRefusal :text="roleError || banError" />
+      <AppLoading v-if="!users" :error="loadError" class="py-10" @retry="refetch()" />
+      <ul v-else class="divide-y divide-line rounded-2xl border border-line">
+         <li v-for="user in users" :key="user.id" class="flex flex-wrap items-center gap-3 p-4">
+            <AppAvatar :name="user.name" :image="user.image" />
+            <div class="min-w-0 flex-1 basis-40">
+               <p class="truncate font-semibold">
+                  {{ user.name }}
+                  <span v-if="user.id === me?.id" class="font-normal text-muted">(вы)</span>
+                  <span v-if="user.banned" class="ml-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-xs text-accent"
+                     >Доступ закрыт</span
+                  >
+               </p>
+               <p class="truncate text-sm text-muted">{{ isRealEmail(user.email) ? user.email : 'Без почты' }}</p>
+            </div>
+            <!-- Nobody changes the role or the ban of their own account: the library would lose its admin. -->
+            <template v-if="user.id !== me?.id">
+               <AppSelect
+                  label="Роль"
+                  :options="roleOptions"
+                  :model-value="user.role as Role"
+                  @update:model-value="changeRole(user.id, $event)"
+               />
+               <AppButton variant="soft" @click="changeBan(user.id, !user.banned)">{{
+                  user.banned ? 'Разбанить' : 'Забанить'
+               }}</AppButton>
+            </template>
+         </li>
+      </ul>
+   </section>
+</template>

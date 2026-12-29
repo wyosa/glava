@@ -1,0 +1,15 @@
+[package]
+name = "asr"
+version = "0.1.0"
+edition = "2024"
+# tinyasr is GPL, so this wrapper is too.
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+tinyasr = { path = "vendor/tinyasr" }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

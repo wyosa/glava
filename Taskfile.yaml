@@ -1,0 +1,264 @@
+version: "3"
+
+vars:
+  WEB_DIR: apps/web
+  ASR_DIR: apps/asr
+  PROD_DIR: deploy/prod
+  DEV_ENV: "{{.ROOT_DIR}}/deploy/dev/.env"
+
+tasks:
+  default:
+    desc: 📋 list tasks
+    silent: true
+    cmds:
+      - task --list
+
+  # development
+  setup:
+    desc: 📦 install the dependencies and the git hooks
+    cmds:
+      - bun install
+      - cmd: cd {{.WEB_DIR}} && bun install
+
+  setup:asr:
+    desc: 🎧 build the speech recognition and fetch its models (Rust required)
+    dir: "{{.ASR_DIR}}"
+    cmds:
+      - sh fetch.sh ../../data/models
+      - cargo build --release --locked
+
+  dev:
+    desc: 🚀 run the app on http://localhost:3100
+    dir: "{{.WEB_DIR}}"
+    dotenv: ["{{.DEV_ENV}}"]
+    cmds:
+      - bun run dev
+
+  worker:
+    desc: ⏳ run the background jobs, the search for chapters
+    dir: "{{.WEB_DIR}}"
+    dotenv: ["{{.DEV_ENV}}"]
+    cmds:
+      - bun run worker
+
+  stop:
+    desc: 🛑 stop everything that runs here, in any terminal or in the background
+    cmds:
+      - task: stop:dev
+      - task: stop:worker
+
+  stop:dev:
+    desc: 🛑 stop task dev
+    cmds:
+      - task: kill
+        vars: { NAME: the app, PATTERN: '^bun --bun nuxt dev|^node .*/nuxt dev' }
+
+  stop:worker:
+    desc: 🛑 stop task worker; the job it was at goes on from the same place next time
+    cmds:
+      - task: kill
+        vars: { NAME: the worker, PATTERN: '^bun --watch server/worker\.ts' }
+
+  # Other projects run programs of the same names, so only those started from this folder are stopped.
+  # The kill that is built into Task fails here, hence /bin/kill.
+  kill:
+    internal: true
+    silent: true
+    cmds:
+      - |
+        stopped=""
+        for pid in $(pgrep -f '{{.PATTERN}}'); do
+          case "$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')/" in
+            "{{.ROOT_DIR}}/"*) /bin/kill "$pid" 2>/dev/null && stopped="$stopped $pid" ;;
+          esac
+        done
+        for pid in $stopped; do
+          for i in $(seq 50); do /bin/kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+        done
+        if [ -n "$stopped" ]; then echo "Stopped {{.NAME}}"; else echo "Not running: {{.NAME}}"; fi
+
+  db:generate:
+    desc: 🗃️ write a migration after a change of server/core/schema.ts (pass -- name)
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - bun run db:generate --name {{.CLI_ARGS}}
+
+  format:
+    desc: 🎨 format the code and fix what the linter can
+    cmds:
+      - cmd: cd {{.WEB_DIR}} && bun run lint --fix && bun run format
+      - cmd: cd {{.ASR_DIR}} && cargo fmt
+        if: command -v cargo
+
+  # checks
+  check:
+    desc: ✅ check the format, lint, layers, unused code, types and tests of the app, all at once
+    deps: [check:format, check:lint, check:layers, check:unused, check:types, check:test]
+
+  check:format:
+    desc: 🎨 check the format
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - bun run format:check
+
+  check:lint:
+    desc: 🔍 lint the code
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - bun run lint
+
+  check:layers:
+    desc: 🧱 check that a layer imports only the layers below it
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - bun run lint:layers
+
+  check:unused:
+    desc: 🧹 find files, exports and packages that nothing uses
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - bun run lint:unused
+
+  check:types:
+    desc: 🔤 check the types
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - bun run typecheck
+
+  check:test:
+    desc: 🧪 run the tests, all or those of a file (pass -- tests/reader.test.ts; ffmpeg required)
+    dir: "{{.WEB_DIR}}"
+    cmds:
+      - bun run test {{.CLI_ARGS | default "./tests"}}
+
+  check:asr:
+    desc: 🎧 check the format of the speech recognition and lint it (task setup:asr first)
+    dir: "{{.ASR_DIR}}"
+    preconditions:
+      - sh: test -d vendor/tinyasr
+        msg: Run task setup:asr first.
+    cmds:
+      - cargo fmt --check
+      - cargo clippy --locked --no-deps -- -D warnings
+
+  # what CI and the git hooks run
+  ci:
+    desc: ✅ run every check of CI but the image, as the hook does before a push (Docker required)
+    cmds:
+      - task: repo:check
+      - task: security:check
+      - task: check
+      - task: check:asr
+        if: test -d {{.ASR_DIR}}/vendor
+      - cmd: printf '%s\n' '⏭️ apps/asr is not set up here, so only CI checks it'
+        silent: true
+        if: '! test -d {{.ASR_DIR}}/vendor'
+      - cmd: printf '%s\n' '✅ all checks passed'
+        silent: true
+
+  ci:staged:
+    desc: ✅ check what the staged changes can break, as the hook does before a commit
+    cmds:
+      - bash tools/ci/staged.sh
+
+  ci:image:
+    desc: 🐳 build the image, start it and scan it for vulnerabilities and secrets (Docker required)
+    vars: { IMAGE: "glava:ci" }
+    cmds:
+      - docker build --tag {{.IMAGE}} --file deploy/common/docker/web.Dockerfile .
+      - bash tools/ci/smoke.sh {{.IMAGE}}
+      - bash tools/ci/scan.sh image {{.IMAGE}}
+
+  # repository
+  repo:check:
+    desc: 🔍 check the workflows, the scripts, the pinned versions and the compose file (Docker required)
+    cmds:
+      - bash tools/ci/versions.sh
+      - bash tools/ci/actions.sh
+      - cmd: cd {{.PROD_DIR}} && APP_HOST=check AUTH_SECRET=check docker compose config --quiet --no-env-resolution
+
+  repo:hooks:
+    desc: 🪝 install the git hooks
+    cmds:
+      - bun run prepare
+
+  repo:commitlint:
+    desc: 🔍 check a commit message (on stdin, or pass -- --last)
+    cmds:
+      - bun run commitlint {{.CLI_ARGS}}
+
+  # security
+  security:check:
+    desc: 🔒 look for secrets, vulnerable dependencies and mistakes of the deployment (Docker required)
+    cmds:
+      - task: security:secrets
+      - task: security:deps
+      - task: security:config
+
+  security:secrets:
+    desc: 🔒 look for secrets in the staged changes, or in the commits under test in CI
+    cmds:
+      - bash tools/ci/scan.sh secrets
+
+  security:deps:
+    desc: 🔒 look for known vulnerabilities of the dependencies
+    cmds:
+      - bash tools/ci/scan.sh deps
+
+  security:config:
+    desc: 🔒 look for mistakes in the Dockerfile
+    cmds:
+      - bash tools/ci/scan.sh config
+
+  # the server: run these there
+  prod:up:
+    desc: 🚢 build and start the site, or update it after a git pull
+    dir: "{{.PROD_DIR}}"
+    preconditions:
+      - sh: test -f .env
+        msg: Copy deploy/prod/.env.example to deploy/prod/.env and fill it in.
+    cmds:
+      - docker compose up --detach --build --wait
+
+  prod:down:
+    desc: 🛑 stop the site; the books and the database stay
+    dir: "{{.PROD_DIR}}"
+    cmds:
+      - docker compose down
+
+  prod:ps:
+    desc: 📊 show what runs
+    dir: "{{.PROD_DIR}}"
+    cmds:
+      - docker compose ps
+
+  prod:logs:
+    desc: 📜 follow the logs, all or of one part (pass -- worker)
+    dir: "{{.PROD_DIR}}"
+    cmds:
+      - docker compose logs --follow --tail=100 {{.CLI_ARGS}}
+
+  # The database is copied while nothing writes to it, so the site is away for that time.
+  prod:backup:
+    desc: 💾 copy the database and the files of the books to deploy/prod/backups
+    dir: "{{.PROD_DIR}}"
+    vars:
+      FILE: 'backups/glava-{{now | date "2006-01-02-150405"}}.tar'
+    cmds:
+      - mkdir -p backups && chmod 700 backups
+      - docker compose stop
+      - defer: docker compose start --wait
+      - docker compose run --rm --no-deps -T web tar --create --directory /data . > {{.FILE}}.part
+      - mv {{.FILE}}.part {{.FILE}}
+
+  prod:restore:
+    desc: ♻️ put a copy back in place of what the site has now (pass -- backups/name.tar)
+    dir: "{{.PROD_DIR}}"
+    prompt: This deletes the database and the files the site has now. Go on?
+    preconditions:
+      - sh: tar --list --file {{.CLI_ARGS | default "/dev/null"}} | grep --quiet '^\./glava\.db$'
+        msg: "Name a copy made by task prod:backup: task prod:restore -- backups/name.tar"
+    cmds:
+      - docker compose down
+      - docker compose run --rm --no-deps -T web sh -c 'find /data -mindepth 1 -delete && tar --extract --directory /data' < {{.CLI_ARGS}}
+      - task: prod:up

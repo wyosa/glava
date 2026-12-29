@@ -1,0 +1,55 @@
+<script setup lang="ts">
+import type { BookPages } from '~/lib/bookPages'
+import type { Book } from '~/lib/types'
+import { IconList, IconSettings } from '@tabler/icons-vue'
+import FullscreenButton from '~/components/reader/FullscreenButton.vue'
+import ListenButton from '~/components/reader/ListenButton.vue'
+import PageCount from '~/components/reader/PageCount.vue'
+import PageSlider from '~/components/reader/PageSlider.vue'
+import AppIconButton from '~/components/ui/AppIconButton.vue'
+import { chapterAt, restText } from '~/lib/bookPages'
+
+const { pages, screen, passed, jump } = defineProps<{
+   book: Book
+   pages: BookPages
+   screen: number
+   passed: number
+   jump: (screen: number) => Promise<void>
+}>()
+defineEmits<{ toc: []; look: []; listen: [] }>()
+
+const dragged = ref<number>()
+const shown = computed(() => dragged.value ?? screen)
+
+// The line waits at the new place until the page is there: otherwise it would jump back for a moment.
+async function commit(to: number): Promise<void> {
+   dragged.value = to
+   await jump(to)
+   dragged.value = undefined
+}
+</script>
+
+<template>
+   <footer
+      class="rounded-t-2xl bg-panel pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-float pt-3 md:pt-1.5 md:px-[max(1.5rem,env(safe-area-inset-left))]"
+   >
+      <button type="button" class="flex h-10 w-full items-center gap-3 text-sm md:hidden" @click="$emit('toc')">
+         <IconList class="shrink-0" />
+         <span class="flex-1 truncate text-left">{{ chapterAt(pages, shown)?.title ?? 'Оглавление' }}</span>
+         <span v-if="pages.isExact" class="shrink-0 text-xs tabular-nums opacity-60">{{ restText(pages, shown) }}</span>
+      </button>
+      <PageSlider
+         :pages="pages"
+         :screen="dragged ?? passed"
+         @move="dragged = $event"
+         @commit="commit"
+         @cancel="dragged = undefined"
+      />
+      <PageCount :pages="pages" :screen="shown" class="h-5" />
+      <div class="mt-2 grid grid-cols-[1fr_auto_1fr] items-center md:hidden">
+         <AppIconButton label="Настройки чтения" class="-ml-2" @click="$emit('look')"><IconSettings /></AppIconButton>
+         <ListenButton :book="book" class="col-start-2" @listen="$emit('listen')" />
+         <FullscreenButton class="col-start-3 -mr-2 justify-self-end" />
+      </div>
+   </footer>
+</template>

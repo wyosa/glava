@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 0 560 560">
+   <!-- The book of icon.svg without its backing: a white tile stands out on a dark tab. -->
+   <defs>
+      <linearGradient id="cover" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3b7bcb"/><stop offset="1" stop-color="#1a4a94"/></linearGradient>
+      <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e6edf8"/></linearGradient>
+      <clipPath id="book"><rect width="440" height="560" rx="70"/></clipPath>
+   </defs>
+   <g clip-path="url(#book)">
+      <path d="M0 0H440V560H0Z" fill="url(#cover)"/>
+      <path d="M440 408H108A54 54 0 0 0 108 516H440Z" fill="#f4f7fc" fill-opacity=".95"/>
+      <path d="M440 444H118A18 18 0 0 0 118 480H440Z" fill="#3b7bcb" opacity=".5"/>
+      <path d="M280 0H372V230L326 191L280 230Z" fill="url(#ribbon)"/>
+   </g>
+</svg>

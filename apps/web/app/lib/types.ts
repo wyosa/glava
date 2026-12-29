@@ -1,0 +1,14 @@
+import type { InferRequestType, InferResponseType } from 'hono/client'
+import type { api } from '~/lib/api'
+
+export type Book = InferResponseType<(typeof api.books)[':id']['$get']>
+export type Card = Book['more'][number]
+export type Person = InferResponseType<(typeof api.people)[':address']['$get']>
+export type PictureChange = NonNullable<InferRequestType<typeof api.people.me.$put>['json']['banner']>
+export type Suggestion = InferResponseType<(typeof api.editor.books)[':id']['suggest']['$post']>
+export type EditorState = InferResponseType<(typeof api.editor.books)[':id']['chapters']['$get']>
+export type Author = InferResponseType<typeof api.authors.$get>[number]
+export type AuthorPage = InferResponseType<(typeof api.authors)[':id']['$get']>
+
+// What a cover and a card need: the grids of the public page know less about a book.
+export type CardLike = Pick<Card, 'id' | 'title' | 'cover' | 'authors'> & Partial<Card>

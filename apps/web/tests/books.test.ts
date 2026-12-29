@@ -1,0 +1,374 @@
+import type { Card } from '../server/features/catalog/cards'
+import { beforeAll, describe, expect, test } from 'bun:test'
+import { Buffer } from 'node:buffer'
+import { readdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { zipSync } from 'fflate'
+import { removeUpload, sweepUploads, uploadPath, uploadsFolder } from '../server/features/files/disk'
+import { register, send } from './client'
+
+const json = async (response: Response) => (await response.json()) as never
+const base64 = (text: string) => Buffer.from(text).toString('base64')
+
+const input = (title: string, author: string, genres: string[] = []) => ({
+   title,
+   description: '',
+   cover: null,
+   age: null,
+   year: null,
+   language: null,
+   series: null,
+   authors: [{ name: author, role: 'author' }],
+   genres,
+})
+
+let editor: { cookie: string }
+let reader: { cookie: string; id: string }
+
+async function addBook(title: string, author: string, genres?: string[]): Promise<string> {
+   const { id } = await json(await send('POST', '/books', { cookie: editor.cookie, body: input(title, author, genres) }))
+   return id
+}
+
+// upload sends the file in two parts, as after a lost connection.
+async function upload(cookie: string, bookId: string, name: string, bytes: Uint8Array<ArrayBuffer>): Promise<number> {
+   const tus = { cookie, 'tus-resumable': '1.0.0' }
+   const url = `${process.env.APP_URL}/api/uploads`
+   const metadata = `bookId ${base64(bookId)},name ${base64(name)}`
+   const start = await fetch(url, {
+      method: 'POST',
+      headers: { ...tus, 'upload-length': String(bytes.length), 'upload-metadata': metadata },
+   })
+   if (start.status !== 201) {
+      return start.status
+   }
+   const part = new URL(start.headers.get('location') ?? '', url)
+   const half = Math.floor(bytes.length / 2)
+   for (const [offset, body] of [
+      [0, bytes.slice(0, half)],
+      [half, bytes.slice(half)],
+   ] as const) {
+      const headers = { ...tus, 'upload-offset': String(offset), 'content-type': 'application/offset+octet-stream' }
+      const { status } = await fetch(part, { method: 'PATCH', headers, body })
+      if (status !== 204) {
+         return status
+      }
+   }
+   return 204
+}
+
+// epubOf makes a book of one chapter with so many characters.
+function epubOf(characters: number): Uint8Array<ArrayBuffer> {
+   const text = (value: string) => new TextEncoder().encode(value)
+   return zipSync({
+      'META-INF/container.xml': text('<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'),
+      'book.opf': text(
+         '<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest></package>',
+      ),
+      'c.xhtml': text(`<html><body><p>${'а'.repeat(characters)}</p></body></html>`),
+   }) as Uint8Array<ArrayBuffer>
+}
+
+async function tone(seconds: number): Promise<Uint8Array<ArrayBuffer>> {
+   const audio = Bun.$`ffmpeg -v error -f lavfi -i sine=440:d=${seconds} -b:a 64k -f mp3 pipe:1`
+   return new Uint8Array(await audio.arrayBuffer())
+}
+
+beforeAll(async () => {
+   editor = await register('book editor', 'editor')
+   reader = await register('book reader', 'user')
+})
+
+describe('search', () => {
+   test('finds by the start of a word in the title and the author, with «е» for «ё»', async () => {
+      const id = await addBook('Чёрный обелиск', 'Эрих Мария Ремарк')
+      await addBook('Зелёная миля', 'Стивен Кинг')
+
+      for (const query of ['черный', 'ЧЁРН', 'ремарк обел', 'рем']) {
+         const found: Card[] = await json(
+            await send('GET', `/books?search=${encodeURIComponent(query)}`, { cookie: reader.cookie }),
+         )
+         expect(found.map((card) => card.id)).toEqual([id])
+      }
+      for (const query of ['', '"', 'обел" OR "мил', 'кафка']) {
+         const response = await send('GET', `/books?search=${encodeURIComponent(query)}`, { cookie: reader.cookie })
+         expect(await json(response)).toEqual([] as never)
+      }
+   })
+
+   test('tells the year, the pages, the formats and the length of what it found', async () => {
+      const body = { ...input('Игра в бисер', 'Герман Гессе'), year: 1943 }
+      const { id }: { id: string } = await json(await send('POST', '/books', { cookie: editor.cookie, body }))
+      const find = async (): Promise<Card | undefined> => {
+         const cards: Card[] = await json(await send('GET', '/books?search=бисер', { cookie: reader.cookie }))
+         return cards[0]
+      }
+      expect(await find()).toMatchObject({ year: 1943, pages: null, hasText: false, hasAudio: false, durationMs: 0 })
+
+      await upload(editor.cookie, id, '1.mp3', await tone(2))
+      await upload(editor.cookie, id, '2.mp3', await tone(3))
+      const found = await find()
+      expect(found).toMatchObject({ pages: null, hasText: false, hasAudio: true })
+      expect(found?.durationMs).toBeWithin(4900, 5300)
+
+      await upload(editor.cookie, id, 'book.epub', epubOf(1800 * 3))
+      expect(await find()).toMatchObject({ pages: 3, hasText: true, hasAudio: true })
+   })
+
+   test('follows a renamed author', async () => {
+      const id = await addBook('Письма', 'Опечатка')
+      const book: { authors: { id: string }[] } = await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+      const body = { name: 'Франц Кафка', photo: null, bio: '' }
+      await send('PUT', `/authors/${book.authors[0]?.id}`, { cookie: editor.cookie, body })
+      const found: Card[] = await json(await send('GET', '/books?search=кафка', { cookie: reader.cookie }))
+      expect(found.map((card) => card.id)).toEqual([id])
+   })
+})
+
+test('a name in the form joins what is there already', async () => {
+   await addBook('Первая', 'Пётр Иванов', ['Приключения'])
+   const id = await addBook('Вторая', 'петр иванов', ['приключения'])
+   const book: { more: Card[]; genres: { id: string }[] } = await json(
+      await send('GET', `/books/${id}`, { cookie: reader.cookie }),
+   )
+   expect(book.more.map((card) => card.title)).toEqual(['Первая'])
+   const cards: Card[] = await json(await send('GET', `/books?genre=${book.genres[0]?.id}`, { cookie: reader.cookie }))
+   expect(cards.length).toBe(2)
+})
+
+test('the filter by author leaves out what the person only translated and joins the others', async () => {
+   const own = await addBook('Доктор Живаго', 'Борис Пастернак', ['Роман'])
+   const poems = await addBook('Сестра моя — жизнь', 'Борис Пастернак')
+   const hamlet = {
+      ...input('Гамлет', 'Уильям Шекспир'),
+      authors: [
+         { name: 'Уильям Шекспир', role: 'author' },
+         { name: 'Борис Пастернак', role: 'translator' },
+      ],
+   }
+   await send('POST', '/books', { cookie: editor.cookie, body: hamlet })
+
+   const get = async (path: string) => json(await send('GET', path, { cookie: reader.cookie }))
+   const authors: { id: string; name: string; books: number; written: number }[] = await get('/authors')
+   const author = authors.find(({ name }) => name === 'Борис Пастернак')
+   expect(author).toMatchObject({ books: 3, written: 2 })
+
+   const cards: Card[] = await get(`/books?author=${author?.id}`)
+   expect(cards.map(({ id }) => id).sort()).toEqual([own, poems].sort())
+   const book: { more: Card[]; genres: { id: string }[] } = await get(`/books/${own}`)
+   expect(book.more.map(({ id }) => id)).toEqual([poems])
+   const both: Card[] = await get(`/books?author=${author?.id}&genre=${book.genres[0]?.id}`)
+   expect(both.map(({ id }) => id)).toEqual([own])
+   const found: Card[] = await get(`/books?search=пастернак&genre=${book.genres[0]?.id}`)
+   expect(found.map(({ id }) => id)).toEqual([own])
+})
+
+test('the books of a series stand by their numbers, and the ones without a number last', async () => {
+   const add = async (title: string, seriesNumber: number | null): Promise<string> => {
+      const body = { ...input(title, 'Джордж Мартин'), series: 'Песнь Льда и Пламени', seriesNumber }
+      const { id } = await json(await send('POST', '/books', { cookie: editor.cookie, body }))
+      return id
+   }
+   const second = await add('Битва королей', 2)
+   await add('Мир Льда и Пламени', null)
+   const first = await add('Игра престолов', 1)
+   await add('Межевой рыцарь', 0.5)
+
+   const read = async (id: string): Promise<{ series: { id: string }; seriesNumber: number; inSeries: Card[]; more: Card[] }> =>
+      json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+   const { series, inSeries, more } = await read(first)
+   const titles = ['Межевой рыцарь', 'Игра престолов', 'Битва королей', 'Мир Льда и Пламени']
+   expect(inSeries.map(({ title }) => title)).toEqual(titles)
+   // They stand in the line of the series already.
+   expect(more).toEqual([])
+
+   const page: { name: string; books: Card[] } = await json(await send('GET', `/series/${series.id}`, { cookie: reader.cookie }))
+   expect(page).toMatchObject({ name: 'Песнь Льда и Пламени', books: titles.map((title) => ({ title })) })
+   expect((await send('GET', `/series/${series.id}`)).status).toBe(401)
+   expect((await send('GET', '/series/none', { cookie: reader.cookie })).status).toBe(404)
+
+   // An older form knows nothing of numbers and must not take them off.
+   const old = { ...input('Битва королей', 'Джордж Мартин'), series: 'Песнь Льда и Пламени' }
+   await send('PUT', `/books/${second}`, { cookie: editor.cookie, body: old })
+   expect((await read(second)).seriesNumber).toBe(2)
+})
+
+describe('rights', () => {
+   test('a reader changes no books and a guest sees none', async () => {
+      const id = await addBook('Закрытая', 'Автор')
+      const body = input('Моя', 'Я')
+      expect((await send('POST', '/books', { cookie: reader.cookie, body })).status).toBe(403)
+      expect((await send('PUT', `/books/${id}`, { cookie: reader.cookie, body })).status).toBe(403)
+      expect((await send('DELETE', `/books/${id}`, { cookie: reader.cookie })).status).toBe(403)
+      expect(await upload(reader.cookie, id, 'a.mp3', new Uint8Array(10))).toBe(403)
+      for (const path of ['/books', `/books/${id}`, '/genres', '/authors', '/my/books', '/files/any']) {
+         expect((await send('GET', path)).status).toBe(401)
+      }
+   })
+})
+
+describe('files', () => {
+   test('audio goes in parts, keeps the order of its names and answers ranges', async () => {
+      const id = await addBook('Со звуком', 'Чтец')
+      const bytes = await tone(4)
+      expect(await upload(editor.cookie, id, 'Часть 10.mp3', bytes)).toBe(204)
+      expect(await upload(editor.cookie, id, 'Часть 2.mp3', await tone(2))).toBe(204)
+      expect(await upload(editor.cookie, id, 'virus.exe', bytes)).toBe(400)
+
+      const book: { files: { id: string; name: string; durationMs: number }[] } = await json(
+         await send('GET', `/books/${id}`, { cookie: reader.cookie }),
+      )
+      expect(book.files.map((file) => file.name)).toEqual(['Часть 2.mp3', 'Часть 10.mp3'])
+      const file = book.files[1]
+      expect(file?.durationMs).toBeWithin(3900, 4200)
+
+      const url = `${process.env.APP_URL}/api/files/${file?.id}`
+      expect((await fetch(url)).status).toBe(401)
+      const headers = { cookie: reader.cookie, range: 'bytes=100-199' }
+      const part = await fetch(url, { headers })
+      expect(part.status).toBe(206)
+      expect(part.headers.get('content-range')).toBe(`bytes 100-199/${bytes.length}`)
+      expect(new Uint8Array(await part.arrayBuffer())).toEqual(bytes.slice(100, 200))
+      expect((await fetch(url, { headers: { ...headers, range: 'bytes=99999999-' } })).status).toBe(416)
+   })
+
+   test('a recording that does not open is refused with a reason', async () => {
+      const id = await addBook('С битым звуком', 'Чтец')
+      expect(await upload(editor.cookie, id, 'broken.mp3', new Uint8Array(1000))).toBe(400)
+      expect(await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))).toMatchObject({ files: [] })
+   })
+
+   test('the same recording sent twice stands in the book once, and nothing is left of the uploads', async () => {
+      const id = await addBook('С повтором', 'Чтец')
+      const bytes = await tone(1)
+      expect(await upload(editor.cookie, id, 'a.mp3', bytes)).toBe(204)
+      expect(await upload(editor.cookie, id, 'a.mp3', bytes)).toBe(204)
+      expect(await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))).toMatchObject({
+         files: [{ name: 'a.mp3' }],
+      })
+      expect(readdirSync(uploadsFolder)).toEqual([])
+   })
+
+   test('an upload nobody goes on with is swept away after a week', () => {
+      const day = 24 * 60 * 60
+      for (const [name, age] of [
+         ['old', 8 * day],
+         ['new', 6 * day],
+      ] as const) {
+         writeFileSync(uploadPath(name), name)
+         utimesSync(uploadPath(name), Date.now() / 1000 - age, Date.now() / 1000 - age)
+      }
+      sweepUploads()
+      expect(readdirSync(uploadsFolder)).toEqual(['new'])
+      removeUpload(uploadPath('new'))
+   })
+
+   test('nobody fills the memory of the server', async () => {
+      const body = new Uint8Array(10 * 1024 * 1024 + 1)
+      const headers = { cookie: reader.cookie, origin: process.env.APP_URL ?? '' }
+      for (const path of ['images', 'auth/sign-in/social']) {
+         expect((await fetch(`${process.env.APP_URL}/api/${path}`, { method: 'POST', headers, body })).status).toBe(413)
+      }
+   })
+
+   test('a new EPUB takes the place of the old one', async () => {
+      const id = await addBook('С текстом', 'Писатель')
+      await upload(editor.cookie, id, 'old.epub', epubOf(1800))
+      await upload(editor.cookie, id, 'new.epub', epubOf(1800))
+      const book: { files: { name: string }[] } = await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+      expect(book.files.map((file) => file.name)).toEqual(['new.epub'])
+   })
+
+   test('the pages come from the EPUB and go with it, and nobody types them', async () => {
+      const id = await addBook('Со страницами', 'Писатель')
+      const read = async (): Promise<{ pages: number | null; files: { id: string }[] }> =>
+         json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+
+      await upload(editor.cookie, id, 'book.epub', epubOf(1801))
+      const typed = { ...input('Со страницами', 'Писатель'), pages: 999 }
+      expect((await send('PUT', `/books/${id}`, { cookie: editor.cookie, body: typed })).status).toBe(200)
+      expect((await read()).pages).toBe(2)
+
+      expect(await upload(editor.cookie, id, 'broken.epub', new Uint8Array(100))).toBe(204)
+      expect(await read()).toMatchObject({ pages: null, files: [{ name: 'broken.epub' }] })
+
+      await upload(editor.cookie, id, 'book.epub', epubOf(1801))
+      await send('DELETE', `/files/${(await read()).files[0]?.id}`, { cookie: editor.cookie })
+      expect((await read()).pages).toBeNull()
+   })
+})
+
+describe('progress', () => {
+   test('follows listening through all files to the end', async () => {
+      const id = await addBook('Слушаю', 'Голос')
+      await upload(editor.cookie, id, '1.mp3', await tone(2))
+      await upload(editor.cookie, id, '2.mp3', await tone(2))
+      const read = async (): Promise<{ files: { id: string }[]; progress: { status: string; percent: number } }> =>
+         json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+      const [, second] = (await read()).files
+      let n = 0
+      const listen = async (ms: number) => {
+         n += 1
+         const place = { bookId: id, fileId: second?.id, ms, age: 0, isPlaying: true, speed: 1, sleep: null }
+         const body = { ...place, n, keep: true, claims: true, continues: false }
+         return send('PUT', '/my/player', { cookie: reader.cookie, body })
+      }
+
+      await listen(0)
+      expect((await read()).progress).toMatchObject({ status: 'reading' })
+      expect((await read()).progress.percent).toBeCloseTo(0.5, 1)
+      await listen(2050)
+      expect((await read()).progress.status).toBe('done')
+      await listen(10)
+      expect((await read()).progress.status).toBe('done')
+      const positions: unknown[] = await json(await send('GET', `/my/books/${id}/positions`, { cookie: reader.cookie }))
+      expect(positions.length).toBe(3)
+   })
+
+   test('nothing is kept about a book that is gone', async () => {
+      const page = { cfi: 'epubcfi(/6/2)', percent: 0.5 }
+      for (const [what, body] of [
+         ['status', { status: 'done' }],
+         ['rating', { value: 5 }],
+         ['text', page],
+      ] as const) {
+         expect((await send('PUT', `/my/books/gone/${what}`, { cookie: reader.cookie, body })).status).toBe(404)
+      }
+   })
+
+   test('a rating goes by halves from 0.5 to 5', async () => {
+      const id = await addBook('С оценкой', 'Г')
+      const rate = async (value: number | null) =>
+         (await send('PUT', `/my/books/${id}/rating`, { cookie: reader.cookie, body: { value } })).status
+      const read = async (): Promise<{ rating: number | null; ownRating: number | null }> =>
+         json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+
+      for (const value of [0.5, 2.5, 5]) {
+         expect(await rate(value)).toBe(200)
+         expect(await read()).toMatchObject({ rating: value, ownRating: value })
+      }
+      for (const value of [0, 4.3, 5.5]) {
+         expect(await rate(value)).toBe(400)
+      }
+      expect((await read()).ownRating).toBe(5)
+      expect(await rate(null)).toBe(200)
+      expect((await read()).ownRating).toBeNull()
+   })
+
+   test('the public page shows finished and wanted books and nothing private', async () => {
+      const done = await addBook('Прочитана', 'А')
+      const want = await addBook('Хочу', 'Б')
+      const reading = await addBook('Читаю тайно', 'В')
+      const cookie = reader.cookie
+      await send('PUT', `/my/books/${done}/status`, { cookie, body: { status: 'done' } })
+      await send('PUT', `/my/books/${done}/rating`, { cookie, body: { value: 4.5 } })
+      await send('PUT', `/my/books/${want}/status`, { cookie, body: { status: 'want' } })
+      await send('PUT', `/my/books/${reading}/status`, { cookie, body: { status: 'reading' } })
+
+      const text = await (await send('GET', `/people/${reader.id}`)).text()
+      expect(text).toContain('Прочитана')
+      expect(text).toContain('"ownRating":4.5')
+      expect(text).toContain('Хочу')
+      expect(text).not.toContain('Читаю тайно')
+      expect(text).not.toContain('email')
+   })
+})

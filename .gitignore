@@ -1,0 +1,24 @@
+# Keys and passwords; the examples are shared.
+.env
+.env.*
+!.env.example
+
+# The books, the database and the copies of them
+/data/
+/deploy/prod/backups/
+
+# Dependencies, builds and caches
+node_modules/
+.nuxt/
+.output/
+/apps/asr/target/
+/apps/asr/vendor/
+/.husky/_/
+/.task/
+*.log
+
+# Editors, systems and local settings of agents
+.DS_Store
+.idea/
+.vscode/
+/.claude/settings.local.json

@@ -1,0 +1,301 @@
+import type { PictureEdit } from '../../shared/pictures'
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { AUTHOR_ROLES, FILE_TYPES, STATUSES } from '../../shared/books'
+import { LANGUAGE_CODES } from '../../shared/languages'
+import { ROLES } from '../../shared/roles'
+
+const moment = () => integer({ mode: 'timestamp_ms' })
+const createdAt = () =>
+   moment()
+      .notNull()
+      .$defaultFn(() => new Date())
+
+// users, sessions, accounts and verifications hold the fields Better Auth reads and writes.
+export const users = sqliteTable('users', {
+   id: text().primaryKey(),
+   name: text().notNull(),
+   email: text().notNull().unique(),
+   emailVerified: integer({ mode: 'boolean' }).notNull().default(false),
+   image: text(),
+   banner: text(),
+   // What the picture was cut from. It may show what the person has cut off, so nobody else gets its address.
+   imageEdit: text({ mode: 'json' }).$type<PictureEdit>(),
+   bannerEdit: text({ mode: 'json' }).$type<PictureEdit>(),
+   // The address of the public page at the root of the site; shared/handles.ts holds the rules.
+   handle: text().unique(),
+   role: text({ enum: ROLES }).notNull().default('user'),
+   banned: integer({ mode: 'boolean' }).notNull().default(false),
+   banReason: text(),
+   banExpires: moment(),
+   createdAt: createdAt(),
+   updatedAt: createdAt(),
+})
+
+const userId = () =>
+   text()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' })
+
+export const sessions = sqliteTable(
+   'sessions',
+   {
+      id: text().primaryKey(),
+      token: text().notNull().unique(),
+      userId: userId(),
+      ipAddress: text(),
+      userAgent: text(),
+      impersonatedBy: text(),
+      expiresAt: moment().notNull(),
+      createdAt: createdAt(),
+      updatedAt: createdAt(),
+   },
+   (table) => [index('sessions_user').on(table.userId)],
+)
+
+export const accounts = sqliteTable(
+   'accounts',
+   {
+      id: text().primaryKey(),
+      accountId: text().notNull(),
+      providerId: text().notNull(),
+      userId: userId(),
+      password: text(),
+      accessToken: text(),
+      refreshToken: text(),
+      idToken: text(),
+      accessTokenExpiresAt: moment(),
+      refreshTokenExpiresAt: moment(),
+      scope: text(),
+      createdAt: createdAt(),
+      updatedAt: createdAt(),
+   },
+   (table) => [index('accounts_user').on(table.userId)],
+)
+
+export const verifications = sqliteTable(
+   'verifications',
+   {
+      id: text().primaryKey(),
+      identifier: text().notNull(),
+      value: text().notNull(),
+      expiresAt: moment().notNull(),
+      createdAt: createdAt(),
+      updatedAt: createdAt(),
+   },
+   (table) => [index('verifications_identifier').on(table.identifier)],
+)
+
+export const invites = sqliteTable('invites', {
+   code: text().primaryKey(),
+   role: text({ enum: ROLES }).notNull(),
+   // Empty for the invite the server gives the first admin.
+   createdBy: text().references(() => users.id, { onDelete: 'set null' }),
+   createdAt: createdAt(),
+   expiresAt: moment().notNull(),
+   usedAt: moment(),
+})
+
+export const authors = sqliteTable('authors', {
+   id: text().primaryKey(),
+   name: text().notNull(),
+   photo: text(),
+   bio: text().notNull().default(''),
+})
+
+export const series = sqliteTable('series', {
+   id: text().primaryKey(),
+   name: text().notNull(),
+})
+
+export const genres = sqliteTable('genres', {
+   id: text().primaryKey(),
+   name: text().notNull(),
+})
+
+// The words of titles and authors live beside it in books_fts, a full-text table of a migration written by hand.
+export const books = sqliteTable('books', {
+   id: text().primaryKey(),
+   title: text().notNull(),
+   description: text().notNull().default(''),
+   cover: text(),
+   age: integer(),
+   year: integer(),
+   language: text({ enum: LANGUAGE_CODES as ['ru', ...typeof LANGUAGE_CODES] }),
+   seriesId: text().references(() => series.id, { onDelete: 'set null' }),
+   // The place in the series: 1, 2, and 1.5 for a story between them.
+   seriesNumber: real(),
+   createdAt: createdAt(),
+})
+
+const bookId = () =>
+   text()
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' })
+
+export const bookAuthors = sqliteTable(
+   'book_authors',
+   {
+      bookId: bookId(),
+      authorId: text()
+         .notNull()
+         .references(() => authors.id, { onDelete: 'cascade' }),
+      role: text({ enum: AUTHOR_ROLES }).notNull(),
+      position: integer().notNull(),
+   },
+   (table) => [
+      primaryKey({ columns: [table.bookId, table.role, table.authorId] }),
+      index('book_authors_author').on(table.authorId),
+   ],
+)
+
+export const bookGenres = sqliteTable(
+   'book_genres',
+   {
+      bookId: bookId(),
+      genreId: text()
+         .notNull()
+         .references(() => genres.id, { onDelete: 'cascade' }),
+   },
+   (table) => [primaryKey({ columns: [table.bookId, table.genreId] }), index('book_genres_genre').on(table.genreId)],
+)
+
+export const files = sqliteTable(
+   'files',
+   {
+      id: text().primaryKey(),
+      bookId: bookId(),
+      type: text({ enum: FILE_TYPES }).notNull(),
+      // The name on the disk, inside the folder of books; name is the one the file was uploaded with.
+      path: text().notNull(),
+      name: text().notNull(),
+      size: integer().notNull(),
+      position: integer().notNull().default(0),
+      durationMs: integer().notNull().default(0),
+      // Counted from the text of an EPUB; empty for audio and for a text that could not be counted.
+      pages: integer(),
+      // For audio: the EPUB its phrases were looked for in. Another one in its place means that they have to be again.
+      linkedTo: text(),
+   },
+   (table) => [index('files_book').on(table.bookId)],
+)
+
+const fileId = () =>
+   text()
+      .notNull()
+      .references(() => files.id, { onDelete: 'cascade' })
+
+export const chapters = sqliteTable(
+   'chapters',
+   {
+      id: text().primaryKey(),
+      fileId: fileId(),
+      startMs: integer().notNull(),
+      title: text().notNull(),
+      isDraft: integer({ mode: 'boolean' }).notNull(),
+   },
+   (table) => [index('chapters_file').on(table.fileId)],
+)
+
+// Nothing reads or writes bookmarks for now. The table waits for them to come back, with whatever people have saved.
+export const bookmarks = sqliteTable(
+   'bookmarks',
+   {
+      id: text().primaryKey(),
+      userId: userId(),
+      fileId: fileId(),
+      ms: integer().notNull(),
+      note: text().notNull().default(''),
+      createdAt: createdAt(),
+   },
+   (table) => [index('bookmarks_user').on(table.userId, table.fileId)],
+)
+
+export const progress = sqliteTable(
+   'progress',
+   {
+      userId: userId(),
+      bookId: bookId(),
+      // Empty after the person takes the status off; the position stays.
+      status: text({ enum: STATUSES }),
+      textCfi: text(),
+      // Where the voice has moved the place in the text since; empty when textCfi is the last word. See shared/links.ts.
+      textSection: integer(),
+      textAt: real(),
+      audioFileId: text().references(() => files.id, { onDelete: 'set null' }),
+      audioMs: integer(),
+      // How much is read or listened to, from 0 to 1, by the last of the two.
+      percent: real().notNull().default(0),
+      updatedAt: createdAt(),
+      finishedAt: moment(),
+   },
+   (table) => [primaryKey({ columns: [table.userId, table.bookId] }), index('progress_book').on(table.bookId)],
+)
+
+// The book in the player of the person, the same on every device. The place in it is in progress.
+export const players = sqliteTable('players', {
+   userId: userId().primaryKey(),
+   // Empty after the person closes the player.
+   bookId: text().references(() => books.id, { onDelete: 'set null' }),
+   speed: real().notNull().default(1),
+})
+
+export const positionHistory = sqliteTable(
+   'position_history',
+   {
+      id: integer().primaryKey({ autoIncrement: true }),
+      userId: userId(),
+      fileId: fileId(),
+      ms: integer().notNull(),
+      createdAt: createdAt(),
+   },
+   (table) => [index('position_history_user').on(table.userId, table.fileId)],
+)
+
+export const ratings = sqliteTable(
+   'ratings',
+   {
+      userId: userId(),
+      bookId: bookId(),
+      value: real().notNull(),
+   },
+   (table) => [primaryKey({ columns: [table.userId, table.bookId] }), index('ratings_book').on(table.bookId)],
+)
+
+export const jobs = sqliteTable(
+   'jobs',
+   {
+      id: text().primaryKey(),
+      type: text({ enum: ['chapters'] }).notNull(),
+      bookId: bookId(),
+      status: text({ enum: ['queued', 'running', 'done', 'failed'] })
+         .notNull()
+         .default('queued'),
+      step: text({ enum: ['transcribe', 'chapters'] })
+         .notNull()
+         .default('transcribe'),
+      // Where the step goes on after a stop: the phrase the model reads next.
+      cursor: integer().notNull().default(0),
+      progress: real().notNull().default(0),
+      attempts: integer().notNull().default(0),
+      error: text(),
+      createdAt: createdAt(),
+   },
+   (table) => [index('jobs_book').on(table.bookId)],
+)
+
+// The transcript. It stays, so a second look for chapters does not listen to the book again. The place of a phrase in the
+// text joins reading and listening; a phrase the text does not have has none.
+export const phrases = sqliteTable(
+   'phrases',
+   {
+      fileId: fileId(),
+      n: integer().notNull(),
+      startMs: integer().notNull(),
+      endMs: integer().notNull(),
+      text: text().notNull(),
+      textSection: integer(),
+      textAt: real(),
+      textPercent: real(),
+   },
+   (table) => [primaryKey({ columns: [table.fileId, table.n] })],
+)

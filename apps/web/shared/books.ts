@@ -1,0 +1,25 @@
+export const STATUSES = ['want', 'reading', 'done'] as const
+export type Status = (typeof STATUSES)[number]
+
+export const RATING = { min: 0.5, max: 5, step: 0.5 } as const
+
+export const AUTHOR_ROLES = ['author', 'translator', 'narrator'] as const
+export type AuthorRole = (typeof AUTHOR_ROLES)[number]
+
+export const FILE_TYPES = ['epub', 'audio'] as const
+export type FileType = (typeof FILE_TYPES)[number]
+
+export const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'm4b', 'aac']
+
+export function fileTypeOf(name: string): FileType | undefined {
+   const extension = name.split('.').pop()?.toLowerCase() ?? ''
+   if (extension === 'epub') {
+      return 'epub'
+   }
+   return AUDIO_EXTENSIONS.includes(extension) ? 'audio' : undefined
+}
+
+// plain makes texts comparable: «Ёлка» and «елка» are one word.
+export function plain(text: string): string {
+   return text.trim().toLowerCase().replaceAll('ё', 'е')
+}

@@ -1,0 +1,23 @@
+version: 2
+
+# apps/asr is left out: its main dependency is a folder that apps/asr/fetch.sh downloads, and Dependabot cannot read
+# the manifest without it.
+updates:
+  - package-ecosystem: bun
+    directories: [/, /apps/web]
+    schedule: { interval: weekly }
+    commit-message: { prefix: chore, include: scope }
+    groups:
+      bun: { update-types: [minor, patch] }
+
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/setup]
+    schedule: { interval: weekly }
+    commit-message: { prefix: chore, include: scope }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /deploy/common/docker
+    schedule: { interval: weekly }
+    commit-message: { prefix: chore, include: scope }

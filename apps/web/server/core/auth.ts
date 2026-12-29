@@ -1,0 +1,98 @@
+import type { Provider } from '../../shared/providers'
+import type { Role } from '../../shared/roles'
+import { betterAuth } from 'better-auth'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { APIError, getOAuthState } from 'better-auth/api'
+import { admin, genericOAuth } from 'better-auth/plugins'
+import { and, eq, gt, isNull } from 'drizzle-orm'
+import { decodeJwt } from 'jose'
+import { stubEmail } from '../../shared/providers'
+import { accessControl, accessRoles } from '../../shared/roles'
+import { db } from './db'
+import { env } from './env'
+import { newId } from './id'
+import { accounts, invites, sessions, users, verifications } from './schema'
+
+const telegram = env.telegram && {
+   ...env.telegram,
+   providerId: 'telegram',
+   discoveryUrl: 'https://oauth.telegram.org/.well-known/openid-configuration',
+   authentication: 'basic' as const,
+   scopes: ['openid', 'profile'],
+   pkce: true,
+   // The code is bound to this browser by PKCE and state already.
+   disableIdTokenNonceBinding: true,
+   // The plugin has checked the signature by now; it only cannot read a token without an email.
+   getUserInfo: async ({ idToken = '' }: { idToken?: string }) => {
+      const { sub = '', name, picture } = decodeJwt<{ name: string; picture?: string }>(idToken)
+      return Promise.resolve({ sub, id: sub, name, image: picture, email: stubEmail('telegram', sub), emailVerified: false })
+   },
+}
+
+// The sign-in of development: features/dev plays the provider.
+const dev = env.isDev
+   ? {
+        providerId: 'dev',
+        clientId: 'dev',
+        clientSecret: 'dev',
+        authorizationUrl: `${env.appUrl}/api/dev/authorize`,
+        tokenUrl: `${env.appUrl}/api/dev/token`,
+        userInfoUrl: `${env.appUrl}/api/dev/userinfo`,
+     }
+   : undefined
+
+export const enabledProviders: Provider[] = [
+   ...(env.google ? (['google'] as const) : []),
+   ...(telegram ? (['telegram'] as const) : []),
+   ...(env.github ? (['github'] as const) : []),
+   ...(dev ? (['dev'] as const) : []),
+]
+
+export const isOpenInvite = (code: string) =>
+   and(eq(invites.code, code), isNull(invites.usedAt), gt(invites.expiresAt, new Date()))
+
+// One statement checks and spends the invite, so two people cannot use one link.
+function spendInvite(code: string): Role | undefined {
+   return db.update(invites).set({ usedAt: new Date() }).where(isOpenInvite(code)).returning({ role: invites.role }).get()?.role
+}
+
+export const auth = betterAuth({
+   baseURL: env.appUrl,
+   secret: env.authSecret,
+   database: drizzleAdapter(db, {
+      provider: 'sqlite',
+      schema: { user: users, session: sessions, account: accounts, verification: verifications },
+   }),
+   socialProviders: { google: env.google, github: env.github },
+   plugins: [
+      admin({ ac: accessControl, roles: accessRoles }),
+      genericOAuth({ config: [telegram, dev].filter((config) => config !== undefined) }),
+   ],
+   account: {
+      // A person adds another way to sign in by hand, in the profile. An equal email alone joins nothing.
+      accountLinking: { disableImplicitLinking: true, allowDifferentEmails: true, trustedProviders: enabledProviders },
+   },
+   // The session carries the handle, so the menu knows the address of the person's own page.
+   user: { additionalFields: { handle: { type: 'string', required: false, input: false } } },
+   databaseHooks: {
+      user: {
+         create: {
+            // An account appears only by an invite: its code travels with the person through the provider.
+            before: async (user) => {
+               const code = (await getOAuthState<{ invite?: unknown }>())?.invite
+               const role = typeof code === 'string' ? spendInvite(code) : undefined
+               if (role === undefined) {
+                  throw new APIError('FORBIDDEN', { code: 'invite_required', message: 'An account needs an invite' })
+               }
+               return { data: { ...user, role } }
+            },
+         },
+      },
+   },
+   onAPIError: { errorURL: `${env.appUrl}/login` },
+   session: { expiresIn: 60 * 60 * 24 * 90 },
+   // Names, pictures and handles change through our own route, which checks them.
+   disabledPaths: ['/update-user', '/admin/update-user'],
+   advanced: { database: { generateId: newId } },
+   telemetry: { enabled: false },
+})

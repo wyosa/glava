@@ -1,0 +1,11 @@
+{
+   "tabWidth": 3,
+   "bracketSpacing": true,
+   "bracketSameLine": false,
+   "semi": false,
+   "singleQuote": true,
+   "printWidth": 130,
+   "endOfLine": "lf",
+   "trailingComma": "all",
+   "arrowParens": "always"
+}

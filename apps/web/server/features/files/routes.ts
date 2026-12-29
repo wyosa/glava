@@ -1,0 +1,68 @@
+import type { SignedIn } from '../../core/access'
+import { rmSync } from 'node:fs'
+import { basename } from 'node:path'
+import { zValidator } from '@hono/zod-validator'
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { isMoving, MAX_MOVING } from '../../../shared/pictures'
+import { allow } from '../../core/access'
+import { found, refusal } from '../../core/errors'
+import { newId } from '../../core/id'
+import { cropFields, imageAddress } from '../../core/pictures'
+import { bookPath, imagePath, saveImage, uploadPath } from './disk'
+import { cutMoving, takeMoving } from './moving'
+import { sendFile } from './send'
+import { deleteFile } from './service'
+import { findFile } from './store'
+import { uploads } from './uploads'
+
+const staff = allow('admin', 'editor')
+const cut = z.object({ source: imageAddress.refine(isMoving), crop: cropFields, field: z.enum(['image', 'banner']) })
+
+export const files = new Hono<SignedIn>()
+   .all('/uploads/*', staff, async (c) => uploads.handleWeb(c.req.raw))
+   .all('/uploads', staff, async (c) => uploads.handleWeb(c.req.raw))
+   .post('/images', allow(), async (c) => {
+      const path = await saveImage(new Uint8Array(await c.req.arrayBuffer()))
+      if (path === undefined) {
+         throw refusal(400, 'Подойдёт картинка JPEG, PNG или WebP до 10 МБ')
+      }
+      return c.json({ path })
+   })
+   // A GIF or a video for an avatar or a banner. It goes to the disk at once: in memory it could take all there is.
+   .post('/moving', allow(), async (c) => {
+      const size = Number(c.req.header('content-length'))
+      if (!(size <= MAX_MOVING)) {
+         throw refusal(400, 'Подойдёт файл до 100 МБ')
+      }
+      const upload = uploadPath(newId())
+      try {
+         await Bun.write(upload, new Response(c.req.raw.body))
+         return c.json({ path: await takeMoving(upload) })
+      } finally {
+         rmSync(upload, { force: true })
+      }
+   })
+   .post('/moving/cut', allow(), zValidator('json', cut), async (c) => {
+      const { source, crop, field } = c.req.valid('json')
+      const path = imagePath(basename(source))
+      if (!(await Bun.file(path).exists())) {
+         throw refusal(404, 'Этого файла уже нет. Загрузите его ещё раз')
+      }
+      return c.json({ path: await cutMoving(path, crop, field) })
+   })
+   // Open to everyone: covers and avatars stand on the public pages, and their names cannot be guessed.
+   .get('/images/:name{[\\w-]+\\.\\w+}', async (c) =>
+      sendFile(imagePath(c.req.param('name')), c.req.header('range'), { 'cache-control': 'public, max-age=31536000, immutable' }),
+   )
+   .get('/files/:id', allow(), async (c) => {
+      const file = found(findFile(c.req.param('id')))
+      return sendFile(bookPath(file.path), c.req.header('range'), {
+         'cache-control': 'private, max-age=31536000',
+         'content-disposition': `${c.req.query('download') === undefined ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      })
+   })
+   .delete('/files/:id', staff, (c) => {
+      deleteFile(found(findFile(c.req.param('id'))))
+      return c.json({})
+   })

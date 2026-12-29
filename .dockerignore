@@ -1,0 +1,12 @@
+# The image is built from the two applications alone.
+*
+!apps/asr
+!apps/web
+**/.DS_Store
+**/.env
+**/.env.*
+**/.nuxt
+**/.output
+**/node_modules
+**/target
+**/vendor
