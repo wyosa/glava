@@ -4,6 +4,7 @@ import { plain } from '#shared/books'
 import PickerCard from '~/components/admin/PickerCard.vue'
 import PickerItem from '~/components/admin/PickerItem.vue'
 import { count } from '~/lib/format'
+import { t } from '~/lib/i18n'
 import { matching } from '~/lib/matching'
 
 // Several names of a book: picked from the known ones, or new ones typed into the same field.
@@ -72,7 +73,7 @@ function removeLast(): void {
                      <button
                         type="button"
                         class="grid size-6 shrink-0 place-items-center"
-                        :aria-label="`Убрать ${name}`"
+                        :aria-label="t('common.removeNamed', { name })"
                         @click="names = names.filter((other) => other !== name)"
                      >
                         <IconX class="size-4" />
@@ -82,13 +83,16 @@ function removeLast(): void {
                      :id="id"
                      v-model="typed"
                      maxlength="200"
-                     :placeholder="names.length === 0 ? 'Найти или добавить' : ''"
+                     :placeholder="names.length === 0 ? t('bookForm.findOrAdd') : ''"
                      class="h-8 min-w-24 flex-1 bg-transparent px-2.5 outline-none"
                      @keydown.enter="enter"
                      @keydown.backspace="removeLast"
                   />
                </div>
-               <ComboboxTrigger class="grid h-8 w-9 shrink-0 place-items-center self-end text-muted" aria-label="Показать все">
+               <ComboboxTrigger
+                  class="grid h-8 w-9 shrink-0 place-items-center self-end text-muted"
+                  :aria-label="t('common.showAll')"
+               >
                   <IconChevronDown class="size-5 transition-transform" :class="open && 'rotate-180'" />
                </ComboboxTrigger>
             </div>
@@ -98,7 +102,7 @@ function removeLast(): void {
                   :key="row.id"
                   :value="valueOf(row.name)"
                   :name="row.name"
-                  :note="row.books === undefined ? newNote : count(row.books, 'книга', 'книги', 'книг')"
+                  :note="row.books === undefined ? newNote : count(row.books, 'count.books')"
                   :is-new="row.books === undefined"
                />
                <PickerItem v-if="newName" :key="newName" :value="newName" :name="newName" :note="newNote" is-new />

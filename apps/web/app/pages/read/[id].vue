@@ -17,11 +17,13 @@ import AppButton from '~/components/ui/AppButton.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import AppSheet from '~/components/ui/AppSheet.vue'
-import { useBook } from '~/composables/useBooks'
+import { useBook, useBookMarks } from '~/composables/useBooks'
 import { usePlayer } from '~/composables/usePlayer'
 import { useEpub, useReaderLook, useTextPosition } from '~/composables/useReader'
 import { useReaderMoves } from '~/composables/useReaderMoves'
 import { screenOf, screensOf } from '~/lib/bookPages'
+import { textsOf, usualText } from '~/lib/bookTexts'
+import { t } from '~/lib/i18n'
 import { isPhone, themeColors } from '~/lib/readerLook'
 import { nextInSeries } from '~/lib/series'
 import { bookTitle } from '~/lib/titles'
@@ -31,8 +33,30 @@ definePageMeta({ layout: false })
 const route = useRoute('read-id')
 const { id } = route.params
 const { data: book, error: bookError, refetch: refetchBook } = useBook(id)
-const text = computed(() => book.value?.files.find(({ type }) => type === 'epub'))
-const { data: file, error: fileError, refetch: refetchFile } = useEpub(() => text.value?.id)
+// The text the person has picked. It stays while the reader is open, whatever is read on the other devices meanwhile.
+const textId = ref<string>()
+watch(
+   book,
+   (now) => {
+      const texts = now ? textsOf(now) : []
+      if (now && !texts.some((text) => text.id === textId.value)) {
+         textId.value = (texts.find((text) => text.id === route.query.text) ?? usualText(now))?.id
+      }
+   },
+   { immediate: true },
+)
+// With one text there is nothing to choose from later. Without a network the first page turned tells the same.
+const { openText } = useBookMarks()
+watch(
+   textId,
+   (opened) => {
+      if (opened !== undefined && book.value && textsOf(book.value).length > 1) {
+         void openText(id, opened).catch(() => undefined)
+      }
+   },
+   { immediate: true },
+)
+const { data: file, error: fileError, refetch: refetchFile } = useEpub(textId)
 const look = useReaderLook()
 const player = usePlayer()
 
@@ -46,8 +70,8 @@ const view = useTemplateRef<{
    next: () => Promise<void>
    prev: () => Promise<void>
 }>('view')
-const { start, save } = useTextPosition(id, async (cfi) => view.value?.goTo(cfi))
-const { pages, place, screen, returns, isAway, ...moves } = useReaderMoves(() => view.value, book, save)
+const { start, save } = useTextPosition(id, textId, async (cfi) => view.value?.goTo(cfi))
+const { pages, place, screen, returns, isAway, ...moves } = useReaderMoves(() => view.value, { book, textId }, save)
 const toc = shallowRef<TocItem[]>([])
 const passed = computed(() =>
    pages.value && place.value ? screenOf(pages.value, { ...place.value, screen: place.value.passed }) : 0,
@@ -91,6 +115,11 @@ async function find(word: Found): Promise<void> {
    await moves.lookAtWord(word)
 }
 
+const backText = computed(() => {
+   const page = returns.value.at(-1)?.page
+   return page !== undefined && page !== '' ? t('reader.goBackTo', { page }) : t('reader.goBack')
+})
+
 const next = computed(() =>
    pages.value?.isExact && screen.value >= screensOf(pages.value) - 1 && book.value ? nextInSeries(book.value) : undefined,
 )
@@ -131,6 +160,7 @@ onBeforeUnmount(() => {
    <main class="fixed inset-0 overflow-hidden bg-page text-page-ink">
       <EpubView
          v-if="book && file && start !== undefined && !isBroken"
+         :key="textId"
          ref="view"
          :file="file"
          :start="start"
@@ -147,9 +177,9 @@ onBeforeUnmount(() => {
          @fail="isBroken = true"
       />
       <p v-else-if="isBroken" class="grid h-full place-items-center px-8 text-center">
-         Файл книги не открылся. Возможно, он повреждён
+         {{ t('reader.broken') }}
       </p>
-      <p v-else-if="book && !text" class="grid h-full place-items-center">У этой книги нет текста</p>
+      <p v-else-if="book && !textId" class="grid h-full place-items-center">{{ t('reader.noText') }}</p>
       <AppLoading v-else :error="bookError ?? fileError" class="h-full" @retry="retry" />
 
       <PageCount
@@ -186,7 +216,7 @@ onBeforeUnmount(() => {
          class="absolute top-[calc(env(safe-area-inset-top)+4.25rem)] left-1/2 -translate-x-1/2"
          @click="view?.prev()"
       >
-         <IconArrowUp />Раньше
+         <IconArrowUp />{{ t('reader.earlier') }}
       </ReaderPill>
 
       <div class="absolute inset-x-0 bottom-0">
@@ -200,21 +230,20 @@ onBeforeUnmount(() => {
             "
          >
             <AppRefusal :text="player.error" class="mx-4 shadow-float" />
-            <ReaderPill v-if="hasLater" @click="view?.next()">Дальше<IconArrowDown /></ReaderPill>
+            <ReaderPill v-if="hasLater" @click="view?.next()">{{ t('reader.later') }}<IconArrowDown /></ReaderPill>
             <ReaderPill v-else-if="next" @click="navigateTo({ name: 'books-id', params: { id: next.id } })">
-               <span class="truncate">Дальше в серии: {{ next.title }}</span
-               ><IconArrowRight />
+               <span class="truncate">{{ t('reader.nextInSeries', { title: next.title }) }}</span><IconArrowRight />
             </ReaderPill>
-            <ReaderPill v-if="isAway" @click="moves.goToVoice()"><IconHeadphones />К месту в аудио</ReaderPill>
+            <ReaderPill v-if="isAway" @click="moves.goToVoice()"><IconHeadphones />{{ t('reader.toVoice') }}</ReaderPill>
             <div v-else-if="returns.length > 0" class="flex items-center rounded-full bg-panel shadow-float">
                <button type="button" class="flex h-10 items-center gap-2 pr-2 pl-5 text-sm font-semibold" @click="moves.goBack()">
                   <IconArrowBackUp class="size-5" />
-                  {{ returns.at(-1)?.page ? `Вернуться на стр. ${returns.at(-1)?.page}` : 'Вернуться' }}
+                  {{ backText }}
                </button>
                <button
                   type="button"
                   class="grid size-10 place-items-center rounded-full opacity-60"
-                  aria-label="Остаться здесь"
+                  :aria-label="t('reader.stay')"
                   @click="moves.stay()"
                >
                   <IconX class="size-4" />
@@ -243,18 +272,20 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- A phone opens from the bottom what a computer opens at the buttons of the header. -->
-      <AppSheet v-model:open="tocOpen" title="Оглавление" class="h-[80dvh] bg-panel text-page-ink">
+      <AppSheet v-model:open="tocOpen" :title="t('reader.contents')" class="h-[80dvh] bg-panel text-page-ink">
          <TocList :items="toc" :current="place?.href" @open="openChapter" />
       </AppSheet>
-      <AppSheet v-model:open="lookOpen" title="Настройки чтения" clear class="bg-panel text-page-ink">
+      <AppSheet v-model:open="lookOpen" :title="t('reader.look')" clear class="bg-panel text-page-ink">
          <LookForm v-model="look" />
       </AppSheet>
-      <AppSheet v-model:open="searchOpen" title="Поиск по книге" class="h-[85dvh] bg-panel text-page-ink">
+      <AppSheet v-model:open="searchOpen" :title="t('reader.search')" class="h-[85dvh] bg-panel text-page-ink">
          <BookSearch v-if="read" v-model="query" :read="read" @open="find" />
       </AppSheet>
-      <AppSheet v-model:open="noteOpen" title="Сноска" clear class="bg-panel text-page-ink">
+      <AppSheet v-model:open="noteOpen" :title="t('reader.note')" clear class="bg-panel text-page-ink">
          <p v-for="(line, i) in note?.lines" :key="i" class="mb-2 leading-relaxed">{{ line }}</p>
-         <AppButton v-if="note" variant="plain" class="-ml-4 text-primary" @click="follow(note.href)">Открыть в тексте</AppButton>
+         <AppButton v-if="note" variant="plain" class="-ml-4 text-primary" @click="follow(note.href)">{{
+            t('reader.openNote')
+         }}</AppButton>
       </AppSheet>
       <!-- A page cannot turn the screen down, so it lays a shade over everything, the sheets too. -->
       <Teleport to="body">

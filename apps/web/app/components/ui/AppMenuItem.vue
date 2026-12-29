@@ -1,16 +1,24 @@
 <script setup lang="ts">
 import { IconCheck } from '@tabler/icons-vue'
 
-defineProps<{ checked?: boolean }>()
-defineEmits<{ select: [] }>()
+defineProps<{
+   checked?: boolean
+   disabled?: boolean
+   // The look goes to the only child, a link.
+   asChild?: boolean
+}>()
+// The menu closes after a choice, unless the event is prevented.
+defineEmits<{ select: [event: Event] }>()
 </script>
 
 <template>
    <DropdownMenuItem
-      class="flex h-10 cursor-pointer items-center justify-between gap-3 rounded-xl px-3 text-sm outline-none data-highlighted:bg-surface"
-      @select="$emit('select')"
+      :as-child="asChild"
+      :disabled="disabled"
+      class="flex h-10 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-sm outline-none data-disabled:opacity-50 data-highlighted:bg-surface [&_svg]:size-5"
+      @select="$emit('select', $event)"
    >
-      <span class="flex items-center gap-2.5 [&_svg]:size-5"><slot /></span>
-      <IconCheck v-if="checked" class="size-4 text-primary" />
+      <slot />
+      <IconCheck v-if="checked && !asChild" class="ml-auto size-4! text-primary" />
    </DropdownMenuItem>
 </template>

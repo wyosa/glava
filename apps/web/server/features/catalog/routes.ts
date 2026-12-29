@@ -26,14 +26,14 @@ import {
 
 const name = z.string().trim().min(1).max(200)
 const image = imageAddress.nullable()
-const whole = (max: number) => z.number().int().min(0).max(max).nullable()
+const whole = (min: number, max: number) => z.number().int().min(min).max(max).nullable()
 
 const book = z.object({
    title: name,
    description: z.string().trim().max(20_000),
    cover: image,
-   age: whole(18),
-   year: whole(3000),
+   age: whole(0, 18),
+   year: whole(-3000, 3000),
    language: z.enum(LANGUAGE_CODES).nullable(),
    series: name.nullable(),
    // Left out by an older form, it stays as it is.

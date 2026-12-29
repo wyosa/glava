@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { IconX } from '@tabler/icons-vue'
 import { cn } from '~/lib/cn'
+import { t } from '~/lib/i18n'
 
 // A sheet from the bottom on a phone and a window in the middle on a computer.
 // The title slot is seen in place of the title, which is still read aloud.
@@ -38,7 +39,7 @@ function focusField(event: Event): void {
                   <DialogTitle :class="$slots.title && 'sr-only'">{{ title }}</DialogTitle>
                   <slot name="title" />
                </div>
-               <DialogClose class="grid size-9 place-items-center rounded-full bg-current/6" aria-label="Закрыть">
+               <DialogClose class="grid size-9 place-items-center rounded-full bg-current/6" :aria-label="t('common.close')">
                   <IconX class="size-5" />
                </DialogClose>
             </header>

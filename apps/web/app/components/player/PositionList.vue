@@ -4,6 +4,8 @@ import TimecodeRow from '~/components/player/TimecodeRow.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
 import { usePlayer } from '~/composables/usePlayer'
 import { usePositions } from '~/composables/usePositions'
+import { dateText } from '~/lib/format'
+import { t } from '~/lib/i18n'
 import { inBook } from '~/lib/timeline'
 
 const { book } = defineProps<{ book: Book }>()
@@ -11,12 +13,12 @@ const emit = defineEmits<{ open: [] }>()
 const player = usePlayer()
 const { data: positions, error, refetch } = usePositions(() => book.id)
 
-const when = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
+const when = { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' } as const
 const rows = computed(() =>
    positions.value?.map(({ id, fileId, ms, createdAt }) => {
       const time = inBook(player.tracks, fileId, ms) ?? 0
       const title = player.segments.findLast(({ start }) => start <= time)?.title ?? ''
-      return { id, time, title, hint: when.format(new Date(createdAt)) }
+      return { id, time, title, hint: dateText(createdAt, when) }
    }),
 )
 
@@ -38,5 +40,5 @@ function pick(time: number): void {
          @open="pick(row.time)"
       />
    </ul>
-   <p v-else class="py-4 text-muted">Здесь появятся места, где вы останавливались</p>
+   <p v-else class="py-4 text-muted">{{ t('player.noHistory') }}</p>
 </template>

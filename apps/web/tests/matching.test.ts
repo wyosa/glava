@@ -8,7 +8,7 @@ import { db } from '../server/core/db'
 import { files } from '../server/core/schema'
 import { findChapters } from '../server/features/chapters/find'
 import { checkMatches } from '../server/features/chapters/guess'
-import { isAnnouncement } from '../server/features/chapters/match'
+import { isAnnouncement, matchEditions } from '../server/features/chapters/match'
 import { findLastJob, insertJob, insertPhrase, listChapters, updateJob } from '../server/features/chapters/store'
 import { register, send } from './client'
 import { playModel } from './model'
@@ -125,6 +125,37 @@ test('chapters nobody announces are found by the text of another translation, wi
    ])
 })
 
+test('the search trusts the text that was read aloud, and a second volume adds its own chapters', () => {
+   const texts = Array.from({ length: 8 }, () => write(700))
+   const contentsOf = (all: string[][], from = 0) =>
+      all.map((words, i) => ({ title: `Глава ${from + i + 1}`, depth: 1, text: words.join(' ') }))
+   const phrases = texts.flat().reduce<Phrase[]>((all, one, i) => {
+      const last = all.at(-1)
+      if (last !== undefined && i % WORDS_IN_PHRASE !== 0) {
+         last.text += ` ${one}`
+         return all
+      }
+      return [...all, { fileId: 'a', startMs: all.length * 3000, endMs: all.length * 3000 + 2500, text: one }]
+   }, [])
+   const starts = texts.map((_, i) => Math.floor((i * 700) / WORDS_IN_PHRASE))
+   const near = (found: number[]) => found.every((phrase, i) => Math.abs(phrase - (starts[i] ?? -9)) <= 1)
+
+   const read = contentsOf(texts)
+   const other = contentsOf(texts.map(translate))
+   // The words of the recording with nothing but two parts in the contents.
+   const parts = contentsOf([texts.slice(0, 4).flat(), texts.slice(4).flat()])
+   expect(matchEditions([other, read], phrases).contents).toBe(read)
+   expect(matchEditions([read, other, []], phrases).contents).toBe(read)
+   expect(matchEditions([parts, other], phrases).contents).toBe(other)
+   expect(matchEditions([], phrases)).toMatchObject({ contents: [], matches: [], next: 0 })
+
+   const volumes = [contentsOf(texts.slice(4), 4), contentsOf(texts.slice(0, 4))]
+   const { matches, next } = matchEditions(volumes, phrases)
+   expect(matches.map(({ title }) => title)).toEqual(read.map(({ title }) => title))
+   expect(near(matches.map(({ phrase }) => phrase))).toBe(true)
+   expect(next).toBe(phrases.length)
+})
+
 test('the model settles an uncertain chapter by the end of the one before it', async () => {
    const phrases: Phrase[] = Array.from({ length: 100 }, (_, n) => ({
       fileId: 'a',
@@ -149,7 +180,7 @@ test('the model settles an uncertain chapter by the end of the one before it', a
       ['Глава 3', 60],
    ])
    expect(asked.length).toBe(1)
-   expect(asked[0]).toContain('Конец текста перед ней: Он уснул.')
+   expect(asked[0]).toContain('The end of the text before it: Он уснул.')
    expect(asked[0]).not.toContain('Фраза 80')
 })
 

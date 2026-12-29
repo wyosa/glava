@@ -22,7 +22,7 @@ const SETTLED = 5
 // reads this book, turns the pages after itself.
 export function useReaderMoves(
    view: () => View | null | undefined,
-   book: MaybeRefOrGetter<Book | undefined>,
+   { book, textId }: { book: MaybeRefOrGetter<Book | undefined>; textId: MaybeRefOrGetter<string | undefined> },
    save: (cfi: string, percent: number, place?: TextPlace) => void,
 ) {
    const player = usePlayer()
@@ -96,7 +96,7 @@ export function useReaderMoves(
       }
    })
 
-   const { phrase, isLast } = useVoice(book)
+   const { phrase, isLast } = useVoice(book, textId)
    const plays = computed(() => player.isPlaying && phrase.value !== undefined)
    const isVoiceShown = computed(() => {
       const { letters } = place.value ?? {}

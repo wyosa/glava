@@ -9,11 +9,13 @@ defineProps<{ side?: 'top' | 'bottom' }>()
       <DropdownMenuPortal>
          <DropdownMenuContent
             :side="side ?? 'bottom'"
-            :side-offset="8"
+            :side-offset="2"
             :collision-padding="12"
-            class="z-60 min-w-44 rounded-2xl bg-white p-1.5 text-ink shadow-float"
+            :arrow-padding="16"
+            class="popover z-60 min-w-44 rounded-2xl bg-panel p-1.5 text-page-ink outline-none"
          >
             <slot name="items" />
+            <DropdownMenuArrow :width="20" :height="9" rounded class="fill-panel" />
          </DropdownMenuContent>
       </DropdownMenuPortal>
    </DropdownMenuRoot>

@@ -41,8 +41,8 @@ export const pwa: Partial<ModuleOptions> = {
    manifest: {
       name: 'глава',
       short_name: 'глава',
-      description: 'Библиотека для своих: читать, слушать и помнить, что прочитано',
-      lang: 'ru',
+      description: 'A library for your circle: read, listen and remember what you have read',
+      lang: 'en',
       start_url: '/',
       display: 'standalone',
       background_color: '#ffffff',
@@ -82,7 +82,7 @@ export const pwa: Partial<ModuleOptions> = {
             // always has the first word. app/lib/caches.ts knows these names too.
             urlPattern: ({ url }) =>
                url.search === '' &&
-               /^\/api\/(?:auth\/get-session|genres|authors|books(?:\/[\w-]+)?|my\/books(?:\/[\w-]+\/links)?)$/.test(
+               /^\/api\/(?:auth\/get-session|genres|authors|books(?:\/[\w-]+)?|my\/books(?:\/[\w-]+\/links\/[\w-]+)?)$/.test(
                   url.pathname,
                ),
             handler: 'NetworkFirst',

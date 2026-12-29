@@ -1,6 +1,7 @@
 import type { CropSpace } from '#shared/crop'
 import type { Crop } from '#shared/pictures'
 import { frameOf, matrixOf } from '#shared/crop'
+import { t } from '~/lib/i18n'
 
 const QUALITY = 0.9
 
@@ -12,7 +13,7 @@ async function draw(width: number, height: number, paint: (context: CanvasRender
    canvas.height = height
    const context = canvas.getContext('2d')
    if (context === null) {
-      throw new PictureError('Не хватило памяти на эту картинку. Попробуйте поменьше')
+      throw new PictureError(t('picture.noMemory'))
    }
    // JPEG knows no transparency and would make it black.
    context.fillStyle = 'white'
@@ -21,8 +22,7 @@ async function draw(width: number, height: number, paint: (context: CanvasRender
    paint(context)
    return new Promise((resolve, reject) => {
       canvas.toBlob(
-         (blob) =>
-            blob === null ? reject(new PictureError('Не хватило памяти на эту картинку. Попробуйте поменьше')) : resolve(blob),
+         (blob) => (blob === null ? reject(new PictureError(t('picture.noMemory'))) : resolve(blob)),
          'image/jpeg',
          QUALITY,
       )
@@ -32,7 +32,7 @@ async function draw(width: number, height: number, paint: (context: CanvasRender
 // shrinkImage makes a JPEG no bigger than the screen needs, so a photo of ten megabytes does not go to the server.
 export async function shrinkImage(file: Blob | HTMLImageElement, maxSide: number): Promise<Blob> {
    const picture = await createImageBitmap(file).catch(() => {
-      throw new PictureError('Эта картинка не открывается. Попробуйте JPEG, PNG или WebP')
+      throw new PictureError(t('picture.unreadable'))
    })
    const scale = Math.min(1, maxSide / Math.max(picture.width, picture.height))
    const width = Math.round(picture.width * scale)
@@ -46,7 +46,7 @@ export async function loadImage(url: string): Promise<HTMLImageElement> {
    image.crossOrigin = 'anonymous'
    image.src = url
    await image.decode().catch(() => {
-      throw new PictureError('Эту картинку не удалось открыть. Загрузите её файлом')
+      throw new PictureError(t('picture.foreign'))
    })
    return image
 }

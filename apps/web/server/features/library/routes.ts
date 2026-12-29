@@ -7,12 +7,14 @@ import { allow } from '../../core/access'
 import { refusal } from '../../core/errors'
 import { listPersonalCards } from '../catalog/service'
 import { linksOf } from '../chapters/service'
-import { hasBook } from '../files/service'
+import { firstText, hasBook } from '../files/service'
 import { announceChange, saveReading } from '../player/service'
-import { setStatus } from './service'
+import { chooseText, openText, setStatus } from './service'
 import { listPositions, saveRating } from './store'
 
+const id = z.string().min(1).max(64)
 const reading = z.object({
+   textId: id.optional(),
    cfi: z.string().max(2000),
    percent: z.number().min(0).max(1),
    place: z.object({ section: z.number().int().min(0), at: z.number().min(0).max(1) }).optional(),
@@ -31,7 +33,7 @@ export const library = new Hono<SignedIn>()
    })
    .use('/books/:id/*', async (c, next) => {
       if (!hasBook(c.req.param('id'))) {
-         throw refusal(404, 'Этой книги уже нет')
+         throw refusal(404, 'bookGone')
       }
       await next()
    })
@@ -47,6 +49,17 @@ export const library = new Hono<SignedIn>()
    .put('/books/:id/text', zValidator('json', reading), (c) =>
       c.json(saveReading(c.get('user').id, c.req.param('id'), c.req.valid('json'))),
    )
-   // Where the phrases of the recording stand in the text. Empty until the worker has found them.
-   .get('/books/:id/links', (c) => c.json(linksOf(c.req.param('id'))))
+   // The text to open without a question, when the book has several.
+   .put('/books/:id/chosen', zValidator('json', z.object({ textId: id.nullable() })), (c) => {
+      chooseText(c.get('user').id, c.req.param('id'), c.req.valid('json').textId)
+      return c.json({})
+   })
+   .put('/books/:id/opened', zValidator('json', z.object({ textId: id })), (c) => {
+      openText(c.get('user').id, c.req.param('id'), c.req.valid('json').textId)
+      return c.json({})
+   })
+   // Where the phrases of the recording stand in a text. Empty until the worker has found them.
+   .get('/books/:id/links/:text', (c) => c.json(linksOf(c.req.param('text'))))
+   // An older version of the app knows of one text, the first.
+   .get('/books/:id/links', (c) => c.json(linksOf(firstText(c.req.param('id')) ?? '')))
    .get('/books/:id/positions', (c) => c.json(listPositions(c.get('user').id, c.req.param('id'))))

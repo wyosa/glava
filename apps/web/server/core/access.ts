@@ -12,10 +12,10 @@ export function allow(...roles: Role[]) {
    return createMiddleware<SignedIn>(async (c, next) => {
       const session = await auth.api.getSession({ headers: c.req.raw.headers })
       if (session === null) {
-         throw refusal(401, 'Войдите, чтобы продолжить')
+         throw refusal(401, 'signInFirst')
       }
       if (roles.length > 0 && !roles.includes(session.user.role as Role)) {
-         throw refusal(403, 'Недостаточно прав')
+         throw refusal(403, 'notAllowed')
       }
       c.set('user', session.user)
       c.set('sessionId', session.session.id)

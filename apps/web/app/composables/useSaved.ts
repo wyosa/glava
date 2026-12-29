@@ -2,8 +2,11 @@ import type { FileType } from '#shared/books'
 import type { SavedCard, SavedFile } from '~/lib/savedFiles'
 import type { Book } from '~/lib/types'
 import { useEventListener } from '@vueuse/core'
+import { textsOf } from '~/lib/bookTexts'
 import { clearCaches, keepAnswers, removeEveryCache } from '~/lib/caches'
 import { fileUrl } from '~/lib/files'
+import { t } from '~/lib/i18n'
+import { isPocketApp } from '~/lib/ownDevice'
 import { authorNames } from '~/lib/people'
 import {
    KeepError,
@@ -26,7 +29,7 @@ const LISTS = ['/api/auth/get-session', '/api/books', '/api/genres', '/api/autho
 
 const sum = (numbers: number[]) => numbers.reduce((total, n) => total + n, 0)
 const bookAddress = (id: string) => `/api/books/${id}`
-const linksAddress = (id: string) => `/api/my/books/${id}/links`
+const linksAddress = (id: string, textId: string) => `/api/my/books/${id}/links/${textId}`
 
 const cardOf = ({ id, title, cover, authors, year, files }: Book): SavedCard => ({
    id,
@@ -43,11 +46,11 @@ class GoneError extends Error {}
 
 function problemText(reason: unknown): string {
    if (reason instanceof DOMException && reason.name === 'QuotaExceededError') {
-      return 'На устройстве не хватает места'
+      return t('saved.noSpace')
    }
    return reason instanceof KeepError || (reason instanceof DOMException && reason.name === 'UnknownError')
-      ? 'Браузер не дал сохранить файл. В приватном окне это не работает'
-      : 'Загрузка прервалась. Она продолжится, когда вернётся интернет'
+      ? t('saved.blocked')
+      : t('saved.interrupted')
 }
 
 // The books that stay on this device. The downloads live outside the pages: an audiobook takes minutes.
@@ -62,6 +65,8 @@ export const useSaved = defineStore('saved', () => {
    let current: { id: string; stop: AbortController } | undefined
 
    const isSupported = 'indexedDB' in window
+   // A computer is rarely without a network, and on an iPhone the app does not see what Safari has saved.
+   const canSave = isSupported && isPocketApp()
    const change = (file: SavedFile) => {
       files.value = [...files.value.filter(({ id }) => id !== file.id), file]
    }
@@ -162,7 +167,8 @@ export const useSaved = defineStore('saved', () => {
    // save puts a kind of files of the book in line. The page of the book comes first: without it the files are of no use.
    async function save(book: Book, type: FileType): Promise<void> {
       await ready
-      await keepAnswers([...LISTS, bookAddress(book.id), linksAddress(book.id)], book.cover)
+      const links = textsOf(book).map((text) => linksAddress(book.id, text.id))
+      await keepAnswers([...LISTS, bookAddress(book.id), ...links], book.cover)
       const card = cardOf(book)
       for (const { id, size } of book.files.filter((file) => file.type === type)) {
          if (files.value.every((file) => file.id !== id)) {
@@ -239,7 +245,8 @@ export const useSaved = defineStore('saved', () => {
    async function clearCache(): Promise<void> {
       const kept = new Set([
          '/api/auth/get-session',
-         ...cards.value.flatMap(({ id, cover }) => [bookAddress(id), linksAddress(id), cover ?? '']),
+         ...cards.value.flatMap(({ id, cover }) => [bookAddress(id), cover ?? '']),
+         ...files.value.filter(({ type }) => type === 'epub').map(({ id, bookId }) => linksAddress(bookId, id)),
       ])
       await clearCaches((path) => kept.has(path))
    }
@@ -268,7 +275,7 @@ export const useSaved = defineStore('saved', () => {
    }
 
    return {
-      isSupported,
+      canSave,
       cards,
       problem,
       save,

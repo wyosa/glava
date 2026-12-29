@@ -9,6 +9,7 @@ import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { useSaved } from '~/composables/useSaved'
 import { megabytes } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 // The text and the recording are kept on the device apart: one weighs a megabyte, the other hundreds.
 const { book } = defineProps<{ book: Book }>()
@@ -19,12 +20,14 @@ const { error: removeError, run: remove } = useAction(async (type: FileType) => 
 const kinds = computed(() =>
    (
       [
-         { type: 'epub', label: 'Текст', icon: IconAlignLeft2 },
-         { type: 'audio', label: 'Аудио', icon: IconHeadphones },
+         { type: 'epub', label: t('words.text'), icon: IconAlignLeft2 },
+         { type: 'audio', label: t('words.audio'), icon: IconHeadphones },
       ] as const
    )
       .filter(({ type }) => book.files.some((file) => file.type === type))
-      .map((kind) => ({ ...kind, ...saved.stateOf(book, kind.type) })),
+      .map((kind) => ({ ...kind, ...saved.stateOf(book, kind.type) }))
+      // What is here already can be deleted anywhere.
+      .filter(({ isSaved, isLoading: loads }) => saved.canSave || isSaved || loads),
 )
 const isLoading = computed(() => kinds.value.some((kind) => kind.isLoading))
 
@@ -36,8 +39,8 @@ watch(
 </script>
 
 <template>
-   <section v-if="saved.isSupported && kinds.length > 0" class="rounded-2xl border border-line px-4 py-3">
-      <h2 class="text-sm font-semibold">Без интернета</h2>
+   <section v-if="kinds.length > 0" class="rounded-2xl border border-line px-4 py-3">
+      <h2 class="text-sm font-semibold">{{ t('saved.title') }}</h2>
       <ul class="mt-1">
          <li
             v-for="{ type, label, icon, size, got, isSaved, isLoading: loads } in kinds"
@@ -47,25 +50,29 @@ watch(
             <component :is="icon" class="size-5 shrink-0 text-muted" />
             <span class="mr-auto min-w-0">
                <span class="block truncate text-sm">{{ label }}, {{ megabytes(size) }}</span>
-               <AppProgress v-if="loads" :value="got / size" :label="`Сохраняем: ${label}`" class="mt-1 w-28" />
+               <AppProgress v-if="loads" :value="got / size" :label="t('saved.saving', { what: label })" class="mt-1 w-28" />
             </span>
             <template v-if="isSaved">
-               <IconCheck class="size-5 text-done" aria-label="Сохранено на устройстве" />
-               <AppIconButton :label="`Удалить с устройства: ${label}`" class="-mr-2.5 text-muted" @click="remove(type)"
+               <IconCheck class="size-5 text-done" :aria-label="t('saved.isSaved')" />
+               <AppIconButton :label="t('saved.remove', { what: label })" class="-mr-2.5 text-muted" @click="remove(type)"
                   ><IconTrash class="size-5"
                /></AppIconButton>
             </template>
-            <AppIconButton v-else-if="loads" :label="`Отменить: ${label}`" class="-mr-2.5 text-muted" @click="remove(type)"
+            <AppIconButton
+               v-else-if="loads"
+               :label="t('saved.cancel', { what: label })"
+               class="-mr-2.5 text-muted"
+               @click="remove(type)"
                ><IconX class="size-5"
             /></AppIconButton>
             <AppButton
                v-else
                variant="plain"
                class="-mr-4 text-primary"
-               :aria-label="`Сохранить на устройство: ${label}`"
+               :aria-label="t('saved.save', { what: label })"
                @click="save(type)"
             >
-               <IconDeviceMobileDown />Сохранить
+               <IconDeviceMobileDown />{{ t('common.save') }}
             </AppButton>
          </li>
       </ul>

@@ -9,6 +9,7 @@ import AppSelect from '~/components/ui/AppSelect.vue'
 import { useAction } from '~/composables/useAction'
 import { useSession } from '~/composables/useSession'
 import { useUsers } from '~/composables/useUsers'
+import { t } from '~/lib/i18n'
 import { roleOptions } from '~/lib/roles'
 
 const { user: me } = useSession()
@@ -25,7 +26,7 @@ const { error: banError, run: changeBan } = useAction(async (userId: string, ban
 <template>
    <section class="space-y-4">
       <h2 class="text-xl leading-10 font-bold">
-         Люди <span class="font-medium text-muted">{{ users?.length }}</span>
+         {{ t('words.people') }} <span class="font-medium text-muted">{{ users?.length }}</span>
       </h2>
       <AppRefusal :text="roleError || banError" />
       <AppLoading v-if="!users" :error="loadError" class="py-10" @retry="refetch()" />
@@ -35,23 +36,23 @@ const { error: banError, run: changeBan } = useAction(async (userId: string, ban
             <div class="min-w-0 flex-1 basis-40">
                <p class="truncate font-semibold">
                   {{ user.name }}
-                  <span v-if="user.id === me?.id" class="font-normal text-muted">(вы)</span>
-                  <span v-if="user.banned" class="ml-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-xs text-accent"
-                     >Доступ закрыт</span
-                  >
+                  <span v-if="user.id === me?.id" class="font-normal text-muted">{{ t('users.you') }}</span>
+                  <span v-if="user.banned" class="ml-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-xs text-accent">{{
+                     t('users.banned')
+                  }}</span>
                </p>
-               <p class="truncate text-sm text-muted">{{ isRealEmail(user.email) ? user.email : 'Без почты' }}</p>
+               <p class="truncate text-sm text-muted">{{ isRealEmail(user.email) ? user.email : t('users.noEmail') }}</p>
             </div>
             <!-- Nobody changes the role or the ban of their own account: the library would lose its admin. -->
             <template v-if="user.id !== me?.id">
                <AppSelect
-                  label="Роль"
-                  :options="roleOptions"
+                  :label="t('words.role')"
+                  :options="roleOptions()"
                   :model-value="user.role as Role"
                   @update:model-value="changeRole(user.id, $event)"
                />
                <AppButton variant="soft" @click="changeBan(user.id, !user.banned)">{{
-                  user.banned ? 'Разбанить' : 'Забанить'
+                  user.banned ? t('users.unban') : t('users.ban')
                }}</AppButton>
             </template>
          </li>

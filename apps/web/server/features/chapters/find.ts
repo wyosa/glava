@@ -1,11 +1,12 @@
 import type { Section } from '../../core/epub'
-import type { Phrase } from './match'
+import type { Match, Phrase } from './match'
 import type { Chapter, Job } from './store'
 import { readEpub } from '../../core/epub'
+import { refusal } from '../../core/errors'
 import { bookPath } from '../files/disk'
 import { listFiles } from '../files/service'
 import { checkMatches, searchByMeaning } from './guess'
-import { matchChapters, withAnnouncement } from './match'
+import { matchEditions, withAnnouncement } from './match'
 import { deleteDrafts, describeBook, insertChapter, listChapters, listPhrases, replaceChapters, updateJob } from './store'
 
 // Five hours of speech or so: more in one question, and the model begins to miss chapters.
@@ -20,10 +21,24 @@ function toChapter(phrases: Phrase[], { phrase, title }: { phrase: number; title
    return first === undefined ? [] : [{ fileId: first.fileId, startMs: first.startMs, title }]
 }
 
-// findByText compares the recording with the text of the book, which costs nothing, and asks the model only where that is
-// not certain. It answers with the first phrase the text says nothing about.
-async function findByText(bookId: string, contents: Section[], phrases: Phrase[]): Promise<number> {
-   const { matches, next } = matchChapters(contents, phrases)
+// readEditions reads the contents of every text of the book. The reader opens files this cannot read, so a broken text is
+// the same as one without contents.
+async function readEditions(bookId: string): Promise<Section[][]> {
+   const texts = listFiles(bookId, 'epub')
+   // They were there when the job was started, but recognition takes long enough to delete them.
+   if (texts.length === 0) {
+      throw refusal(409, 'epubGone')
+   }
+   return Promise.all(texts.map(async ({ path }) => (await readEpub(bookPath(path)).catch(() => undefined))?.contents ?? []))
+}
+
+// saveMatches keeps the chapters that comparing the recording with the text has found, which costs nothing, and asks the
+// model only where that is not certain. It answers with the first phrase the text says nothing about.
+async function saveMatches(
+   bookId: string,
+   { matches, next }: { matches: Match[]; next: number },
+   phrases: Phrase[],
+): Promise<number> {
    // One chapter in a whole recording means that the contents of the file are of no use.
    if (matches.length < 2) {
       return 0
@@ -46,17 +61,11 @@ async function findByText(bookId: string, contents: Section[], phrases: Phrase[]
 export async function findChapters(job: Job): Promise<void> {
    const { bookId } = job
    const phrases = listPhrases(bookId)
-   const [text] = listFiles(bookId, 'epub')
-   // It was there when the job was started, but recognition takes long enough to delete it.
-   if (text === undefined) {
-      throw new Error('У книги больше нет EPUB')
-   }
-   // The reader opens files this cannot read, so a broken text is the same as one without contents.
-   const contents = (await readEpub(bookPath(text.path)).catch(() => undefined))?.contents ?? []
+   const { contents, ...matched } = matchEditions(await readEditions(bookId), phrases)
    let next = job.cursor
    if (next === 0) {
       deleteDrafts(bookId)
-      next = await findByText(bookId, contents, phrases)
+      next = await saveMatches(bookId, matched, phrases)
       updateJob(job.id, { cursor: next, progress: next / Math.max(1, phrases.length) })
    }
 

@@ -6,6 +6,7 @@ import AppSheet from '~/components/ui/AppSheet.vue'
 import { useAction } from '~/composables/useAction'
 import { useBookEditing } from '~/composables/useCatalogAdmin'
 import { emptyBook } from '~/lib/bookForm'
+import { t } from '~/lib/i18n'
 
 // A book starts with a title: its files need something to belong to. The rest is filled in on its page.
 const open = defineModel<boolean>('open', { required: true })
@@ -19,11 +20,11 @@ const { busy, error, run } = useAction(async () => {
 </script>
 
 <template>
-   <AppSheet v-model:open="open" title="Новая книга">
+   <AppSheet v-model:open="open" :title="t('bookForm.newBook')">
       <form class="space-y-4 pb-1" @submit.prevent="run()">
-         <AppField v-model="title" label="Название" required maxlength="200" autofocus />
+         <AppField v-model="title" :label="t('words.title')" required maxlength="200" autofocus />
          <AppRefusal :text="error" />
-         <AppButton size="lg" :busy="busy" class="w-full">Создать</AppButton>
+         <AppButton size="lg" :busy="busy" class="w-full">{{ t('bookForm.create') }}</AppButton>
       </form>
    </AppSheet>
 </template>

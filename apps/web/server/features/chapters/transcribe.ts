@@ -2,6 +2,7 @@ import type { Job } from './store'
 import { createInterface } from 'node:readline'
 import { Readable } from 'node:stream'
 import { env } from '../../core/env'
+import { refusal } from '../../core/errors'
 import { bookPath } from '../files/disk'
 import { listFiles } from '../files/service'
 import { findBookLanguage, insertPhrase, lastPhrase, updateJob } from './store'
@@ -35,7 +36,7 @@ export async function transcribe(job: Job): Promise<void> {
             updateJob(job.id, { progress: (heard + from + end) / total })
          }
          if ((await asr.exited) !== 0 || (await ffmpeg.exited) !== 0) {
-            throw new Error(`«${file.name}» не распознаётся`)
+            throw refusal(422, 'speechUnrecognized', { file: file.name })
          }
       } finally {
          // Somebody may delete the recording meanwhile: the phrases have no place then, and the two would go on for hours.

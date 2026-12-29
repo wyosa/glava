@@ -16,7 +16,7 @@ import { invites, people } from './features/users/routes'
 const limit = bodyLimit({
    maxSize: 10 * 1024 * 1024,
    onError: () => {
-      throw refusal(413, 'Подойдёт файл до 10 МБ')
+      throw refusal(413, 'bodyTooBig')
    },
 })
 
@@ -25,6 +25,7 @@ export const app = new Hono()
    .use(except(['/api/uploads', '/api/uploads/*', '/api/moving'], limit))
    .get('/health', (c) => c.json({ ok: true }))
    .get('/providers', (c) => c.json(enabledProviders))
+   .get('/registration', (c) => c.json({ inviteOnly: env.inviteOnly }))
    .on(['GET', 'POST'], '/auth/*', async (c) => auth.handler(c.req.raw))
    .route('/invites', invites)
    .route('/people', people)

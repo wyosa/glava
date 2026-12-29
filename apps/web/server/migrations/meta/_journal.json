@@ -57,6 +57,20 @@
       "when": 1798496500637,
       "tag": "0007_links_and_series",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798546932825,
+      "tag": "0008_editions",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798546933280,
+      "tag": "0009_one_text_no_more",
+      "breakpoints": true
     }
   ]
 }

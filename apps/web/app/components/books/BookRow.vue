@@ -2,16 +2,17 @@
 import type { Card } from '~/lib/types'
 import { IconAlignLeft2, IconHeadphones, IconStarFilled } from '@tabler/icons-vue'
 import BookCover from '~/components/books/BookCover.vue'
-import { decimal, duration } from '~/lib/format'
+import { decimal, duration, numberText, yearText } from '~/lib/format'
+import { t } from '~/lib/i18n'
 import { statuses } from '~/lib/statuses'
 
 const { book } = defineProps<{ book: Card }>()
 
-const pages = computed(() => (book.pages === null ? undefined : `${book.pages.toLocaleString('ru')} стр.`))
+const pages = computed(() => (book.pages === null ? undefined : t('format.pages', { n: numberText(book.pages) })))
 const formats = computed(() => [
-   ...(book.hasText ? [{ name: 'Текст', icon: IconAlignLeft2, size: pages.value }] : []),
+   ...(book.hasText ? [{ name: t('words.text'), icon: IconAlignLeft2, size: pages.value }] : []),
    ...(book.hasAudio
-      ? [{ name: 'Аудио', icon: IconHeadphones, size: book.durationMs > 0 ? duration(book.durationMs) : undefined }]
+      ? [{ name: t('words.audio'), icon: IconHeadphones, size: book.durationMs > 0 ? duration(book.durationMs) : undefined }]
       : []),
 ])
 const status = computed(() => (book.status ? statuses[book.status] : undefined))
@@ -27,13 +28,13 @@ const percent = computed(() => (book.status === 'reading' ? Math.round((book.per
             <span class="min-w-0 flex-1">
                <span class="flex items-baseline gap-1">
                   <span class="truncate text-[15px] leading-5 font-medium">{{ book.title }}</span>
-                  <span v-if="book.year !== null" class="shrink-0 text-sm text-muted">{{ book.year }}</span>
+                  <span v-if="book.year !== null" class="shrink-0 text-sm text-muted">{{ yearText(book.year) }}</span>
                </span>
-               <span class="block truncate text-sm text-muted">{{ book.authors || 'Без автора' }}</span>
+               <span class="block truncate text-sm text-muted">{{ book.authors || t('book.noAuthor') }}</span>
             </span>
             <span v-if="status" class="flex shrink-0 items-center gap-1.5 pr-1.5 text-[13px] text-muted">
                <component :is="status.picked" class="size-4.5" :class="status.color" aria-hidden="true" />
-               <span class="max-md:sr-only">{{ status.name }}</span>
+               <span class="max-md:sr-only">{{ t(status.name) }}</span>
                <span v-if="percent > 0" class="font-medium text-ink">{{ percent }}%</span>
             </span>
          </span>
@@ -51,7 +52,7 @@ const percent = computed(() => (book.status === 'reading' ? Math.round((book.per
                <span v-if="size" class="font-medium text-ink">{{ size }}</span>
             </span>
             <span v-if="book.rating" class="ml-1 flex items-center gap-1 font-medium">
-               <IconStarFilled class="size-3.5 text-accent" aria-label="Оценка" />{{ decimal(book.rating) }}
+               <IconStarFilled class="size-3.5 text-accent" :aria-label="t('book.rating')" />{{ decimal(book.rating) }}
             </span>
          </span>
       </span>

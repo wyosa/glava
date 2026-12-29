@@ -9,13 +9,16 @@ import PlayerTools from '~/components/player/PlayerTools.vue'
 import TimecodeSheet from '~/components/player/TimecodeSheet.vue'
 import AppIconButton from '~/components/ui/AppIconButton.vue'
 import { usePlayer } from '~/composables/usePlayer'
+import { t } from '~/lib/i18n'
 import { authorNames } from '~/lib/people'
 
 const player = usePlayer()
 const fullOpen = ref(false)
 const listOpen = ref(false)
 
-const line = computed(() => player.error || (player.nextDevice && `Переключаем: ${player.nextDevice}`) || player.segment?.title)
+const line = computed(
+   () => player.error || (player.nextDevice && t('player.switching', { device: player.nextDevice })) || player.segment?.title,
+)
 
 const authors = computed(() => authorNames(player.book?.authors ?? []))
 
@@ -32,7 +35,7 @@ watch(
 </script>
 
 <template>
-   <section v-if="player.book" aria-label="Плеер">
+   <section v-if="player.book" :aria-label="t('player.title')">
       <!-- A phone: a pill over the tabs, a tap opens the whole player. -->
       <div
          class="glass fixed inset-x-5 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.5rem)] z-30 rounded-[1.75rem] pr-1.5 pl-4 md:hidden"
@@ -41,7 +44,7 @@ watch(
             <button
                type="button"
                class="flex min-w-0 flex-1 items-center gap-3 text-left"
-               aria-label="Открыть плеер"
+               :aria-label="t('player.open')"
                @click="fullOpen = true"
             >
                <BookCover :book="player.book" class="w-6 shrink-0" />
@@ -52,11 +55,11 @@ watch(
                   </span>
                </span>
             </button>
-            <AppIconButton :label="player.isPlaying ? 'Пауза' : 'Слушать'" @click="player.toggle()">
+            <AppIconButton :label="player.isPlaying ? t('player.pause') : t('player.listen')" @click="player.toggle()">
                <IconPlayerPauseFilled v-if="player.isPlaying" class="size-6" /><IconPlayerPlayFilled v-else class="size-6" />
             </AppIconButton>
             <!-- What plays on another device is closed there. -->
-            <AppIconButton v-if="!player.awayDevice" label="Закрыть плеер" class="-ml-3 text-muted" @click="player.close()"
+            <AppIconButton v-if="!player.awayDevice" :label="t('player.close')" class="-ml-3 text-muted" @click="player.close()"
                ><IconX class="size-5"
             /></AppIconButton>
          </div>
@@ -90,7 +93,7 @@ watch(
             <!-- Its middle lies on the border, where the top side starts to bend. -->
             <AppIconButton
                v-if="!player.awayDevice"
-               label="Закрыть плеер"
+               :label="t('player.close')"
                class="absolute -top-2.5 right-1.5 size-7 border border-line bg-white text-muted hover:bg-surface hover:text-ink"
                @click="player.close()"
             >

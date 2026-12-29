@@ -5,6 +5,7 @@ import AppAvatar from '~/components/ui/AppAvatar.vue'
 import AppEmpty from '~/components/ui/AppEmpty.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
 import { useAuthorPage } from '~/composables/useBooks'
+import { t } from '~/lib/i18n'
 
 const route = useRoute('authors-id')
 const { data: author, error, refetch } = useAuthorPage(() => route.params.id)
@@ -23,10 +24,10 @@ useHead({ title: () => author.value?.name })
       </header>
       <section v-if="author.books.length > 0" class="mt-9">
          <h2 class="mb-5 text-[22px] font-bold md:text-2xl">
-            Книги <span class="font-medium text-muted">{{ author.books.length }}</span>
+            {{ t('words.books') }} <span class="font-medium text-muted">{{ author.books.length }}</span>
          </h2>
          <BookGrid :books="author.books" />
       </section>
-      <AppEmpty v-else :icon="IconBooks" title="Книг пока нет" />
+      <AppEmpty v-else :icon="IconBooks" :title="t('common.noBooks')" />
    </article>
 </template>

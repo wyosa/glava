@@ -5,6 +5,8 @@ import AppButton from '~/components/ui/AppButton.vue'
 import AppProgress from '~/components/ui/AppProgress.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
+import { reasonText } from '~/lib/errors'
+import { t } from '~/lib/i18n'
 
 const { job, isDraft, hasText, start } = defineProps<{
    job: EditorState['job']
@@ -18,18 +20,18 @@ const { busy, error, run } = useAction(async () => start())
 const isWorking = computed(() => job?.status === 'queued' || job?.status === 'running')
 const text = computed(() => {
    if (!hasText && !isWorking.value) {
-      return 'Чтобы ИИ нашёл главы, загрузите EPUB этой книги. Издание и перевод могут быть другими'
+      return t('chapterJob.needsEpub')
    }
    if (job === undefined) {
-      return 'ИИ послушает запись и предложит главы, а читать и слушать станет можно с одного места. Длинная книга занимает от получаса, страницу можно закрыть'
+      return t('chapterJob.intro')
    }
-   const percent = `${Math.round(job.progress * 100)}%`
-   const step = job.step === 'transcribe' ? `Распознаём речь, ${percent}` : `Ищем главы, ${percent}`
+   const percent = Math.round(job.progress * 100)
+   const step = t(job.step === 'transcribe' ? 'chapterJob.transcribing' : 'chapterJob.searching', { percent })
    return {
-      queued: job.error === null ? 'Задача в очереди' : 'Не получилось, скоро попробуем ещё раз',
+      queued: job.error === null ? t('chapterJob.queued') : t('chapterJob.willRetry'),
       running: step,
-      done: isDraft ? 'Готово. Проверьте главы и опубликуйте' : 'Запись распознана: повторный поиск пройдёт быстро',
-      failed: `Не получилось: ${job.error ?? ''}. Можно продолжить с места остановки`,
+      done: isDraft ? t('chapterJob.done') : t('chapterJob.recognized'),
+      failed: t('chapterJob.failed', { reason: reasonText(job.error ?? { code: 'broken' }) }),
    }[job.status]
 })
 </script>
@@ -44,10 +46,16 @@ const text = computed(() => {
          />
          <p class="min-w-0 flex-1 basis-52 text-sm" role="status">{{ text }}</p>
          <AppButton v-if="!isWorking" variant="soft" :busy="busy" :disabled="!hasText" @click="run()">
-            {{ job === undefined ? 'Найти главы' : job.status === 'failed' ? 'Продолжить' : 'Найти заново' }}
+            {{
+               job === undefined
+                  ? t('chapterJob.find')
+                  : job.status === 'failed'
+                    ? t('chapterJob.continue')
+                    : t('chapterJob.findAgain')
+            }}
          </AppButton>
       </div>
-      <AppProgress v-if="job?.status === 'running'" :value="job.progress" label="Ищем главы" class="mt-3" />
+      <AppProgress v-if="job?.status === 'running'" :value="job.progress" :label="t('chapterJob.progress')" class="mt-3" />
       <AppRefusal :text="error" class="mt-3" />
    </section>
 </template>

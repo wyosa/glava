@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TocItem } from 'foliate-js/view.js'
+import { t } from '~/lib/i18n'
 
 const { items, current } = defineProps<{ items: TocItem[]; current?: string }>()
 defineEmits<{ open: [string] }>()
@@ -34,5 +35,5 @@ onMounted(() => {
          </button>
       </li>
    </ol>
-   <p v-else class="opacity-60">В этой книге нет оглавления</p>
+   <p v-else class="opacity-60">{{ t('reader.noContents') }}</p>
 </template>

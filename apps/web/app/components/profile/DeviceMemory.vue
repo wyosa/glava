@@ -10,6 +10,7 @@ import { useSaved } from '~/composables/useSaved'
 import { useUntoldPages } from '~/composables/useUntoldPages'
 import { usedSpace } from '~/lib/caches'
 import { megabytes } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 const saved = useSaved()
 const player = usePlayer()
@@ -48,14 +49,10 @@ const {
 
 <template>
    <section>
-      <h2 class="text-xl font-bold">Память устройства</h2>
+      <h2 class="text-xl font-bold">{{ t('memory.title') }}</h2>
       <p class="mt-1 text-sm text-muted">
-         <template v-if="used !== undefined">Занято {{ megabytes(used) }}. </template>
-         {{
-            saved.cards.length > 0
-               ? 'Эти книги открываются без интернета'
-               : 'Сохранить книгу для чтения без интернета можно на её странице'
-         }}
+         <template v-if="used !== undefined">{{ `${t('memory.used', { size: megabytes(used) })} ` }}</template>
+         {{ saved.cards.length > 0 ? t('memory.savedHint') : t('memory.emptyHint') }}
       </p>
       <AppRefusal :text="error || clearError || removeError" class="mt-4" />
       <ul v-if="saved.cards.length > 0" class="mt-4 divide-y divide-line rounded-2xl border border-line">
@@ -66,20 +63,22 @@ const {
                }}</NuxtLink>
                <p class="text-sm text-muted">{{ megabytes(saved.sizeOf(card.id)) }}</p>
             </div>
-            <AppIconButton :label="`Удалить с устройства «${card.title}»`" class="text-muted" @click="removeBook(card.id)"
+            <AppIconButton :label="t('memory.removeBook', { title: card.title })" class="text-muted" @click="removeBook(card.id)"
                ><IconTrash class="size-5"
             /></AppIconButton>
          </li>
       </ul>
       <div class="mt-4 flex flex-wrap gap-2">
-         <AppButton variant="soft" :busy="clears" @click="clear()">{{ isCleared ? 'Кеш очищен' : 'Очистить кеш' }}</AppButton>
+         <AppButton variant="soft" :busy="clears" @click="clear()">{{
+            isCleared ? t('memory.cleared') : t('memory.clear')
+         }}</AppButton>
          <AppConfirm
-            title="Удалить все данные с устройства?"
-            text="Удалятся сохранённые книги, кеш и настройки чтения. Аккаунт, оценки и прогресс останутся"
-            action="Удалить"
+            :title="t('memory.removeAllTitle')"
+            :text="t('memory.removeAllText')"
+            :action="t('common.delete')"
             @confirm="removeAll()"
          >
-            <AppButton variant="danger" :busy="removes">Удалить все данные</AppButton>
+            <AppButton variant="danger" :busy="removes">{{ t('memory.removeAll') }}</AppButton>
          </AppConfirm>
       </div>
    </section>

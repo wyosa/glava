@@ -3,11 +3,11 @@ import { useWindowScroll } from '@vueuse/core'
 import SearchBox from '~/components/books/SearchBox.vue'
 import AppLogo from '~/components/shell/AppLogo.vue'
 import CatalogMenu from '~/components/shell/CatalogMenu.vue'
+import SectionItem from '~/components/shell/SectionItem.vue'
 import { useSession } from '~/composables/useSession'
-import { isInSection, sectionsFor } from '~/lib/navigation'
+import { sectionsFor } from '~/lib/navigation'
 
 const { user } = useSession()
-const route = useRoute()
 const { y } = useWindowScroll()
 // The logo leads home already.
 const sections = computed(() => sectionsFor(user.value).filter(({ paths }) => !paths.includes('/')))
@@ -25,16 +25,12 @@ const sections = computed(() => sectionsFor(user.value).filter(({ paths }) => !p
          <CatalogMenu />
          <SearchBox class="flex-1" />
          <nav class="flex gap-5">
-            <NuxtLink
+            <SectionItem
                v-for="section in sections"
                :key="section.label"
-               :to="section.to"
-               class="flex flex-col items-center gap-0.5 text-xs font-semibold transition hover:text-primary"
-               :class="isInSection(section, route.path) && 'text-primary'"
-            >
-               <component :is="isInSection(section, route.path) ? section.activeIcon : section.icon" class="size-6" />
-               {{ section.label }}
-            </NuxtLink>
+               :section="section"
+               class="flex flex-col items-center gap-0.5 text-xs font-semibold transition hover:text-primary data-active:text-primary data-[state=open]:text-primary"
+            />
          </nav>
       </div>
    </header>

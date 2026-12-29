@@ -1,9 +1,20 @@
 import type { Status } from '../../../shared/books'
-import type { TextPlace, VoicePlace } from '../../../shared/links'
-import { isWhole, linkAt, voiceAt } from '../../../shared/links'
+import type { Link, TextPlace, VoicePlace } from '../../../shared/links'
+import { isInside, isWhole, linkAt, voiceAt } from '../../../shared/links'
 import { refusal } from '../../core/errors'
 import { linksOf } from '../chapters/service'
-import { findPlace, findStatus, keepPosition, listAudio, saveProgress } from './store'
+import { firstText, listFiles } from '../files/service'
+import {
+   findPlace,
+   findProgress,
+   findStatus,
+   keepPosition,
+   listAudio,
+   listPages,
+   savePage,
+   saveProgress,
+   saveTexts,
+} from './store'
 
 export { findPlace } from './store'
 
@@ -24,7 +35,73 @@ function advance(userId: string, bookId: string, percent: number) {
       : { percent, status: 'reading' as const }
 }
 
+// textOf checks that the book still has the text an app names. An older version of the app does not name any.
+function textOf(bookId: string, textId: string | undefined): string {
+   const id = textId ?? firstText(bookId)
+   if (id === undefined || !listFiles(bookId, 'epub').some((text) => text.id === id)) {
+      throw refusal(404, 'textGone')
+   }
+   return id
+}
+
+// chooseText makes a text open without a question; without one the app asks again.
+export function chooseText(userId: string, bookId: string, textId: string | null): void {
+   saveTexts(userId, bookId, { chosenTextId: textId === null ? null : textOf(bookId, textId) })
+}
+
+// openText marks the text the person reads. While the voice leads, no page of it is saved.
+export function openText(userId: string, bookId: string, textId: string): void {
+   saveTexts(userId, bookId, { lastTextId: textOf(bookId, textId) })
+}
+
+const linksOfTexts = (bookId: string) => listFiles(bookId, 'epub').map(({ id }) => ({ id, links: linksOf(id) }))
+
+interface TextNow {
+   fileId: string
+   // The last page, and the place the voice has come to since. One of the two is always there.
+   cfi: string | null
+   section: number | null
+   at: number | null
+   percent: number
+   updatedAt: Date
+}
+
+// readProgress tells where the person is in the recording and in every text of the book. The recording joins the texts:
+// who reads one translation or listens finds the same place in another one.
+export function readProgress(userId: string, bookId: string) {
+   const progress = findProgress(userId, bookId)
+   if (progress === undefined) {
+      return null
+   }
+   const { status, percent, updatedAt, chosenTextId, lastTextId, audioFileId, audioMs } = progress
+   const audioAt = progress.audioAt ?? updatedAt
+   const voice = audioFileId === null ? undefined : { fileId: audioFileId, ms: audioMs ?? 0 }
+   const pages = listPages(userId, bookId)
+   const linked = linksOfTexts(bookId)
+   // What sounds in the second volume is no place in the first one.
+   const isOfOneText = voice !== undefined && linked.some(({ links }) => isInside(links, voice))
+   const texts = linked.flatMap(({ id: fileId, links }): TextNow[] => {
+      const page = pages.find((one) => one.fileId === fileId)
+      const isHeard = voice !== undefined && (!isOfOneText || isInside(links, voice)) && audioAt > (page?.updatedAt ?? 0)
+      const link = isHeard ? linkAt(links, voice) : undefined
+      if (link !== undefined) {
+         const { section, at } = link
+         return [{ fileId, cfi: page?.cfi ?? null, section, at, percent: link.percent, updatedAt: audioAt }]
+      }
+      return page === undefined ? [] : [{ ...page, section: null, at: null }]
+   })
+   // An older version of the app knows of one text, the first.
+   const {
+      cfi: textCfi = null,
+      section: textSection = null,
+      at: textAt = null,
+   } = texts.find(({ fileId }) => fileId === linked[0]?.id) ?? {}
+   const old = { textCfi, textSection, textAt }
+   return { status, percent, updatedAt, chosenTextId, lastTextId, audioFileId, audioMs, texts, ...old }
+}
+
 export interface TextNews {
+   textId?: string
    cfi: string
    percent: number
    // An older version of the app does not tell it.
@@ -39,34 +116,42 @@ export interface TextAnswer {
    voice: VoicePlace | null
 }
 
+// linksToRead are those of the text the news is about.
+export const linksToRead = (bookId: string, { textId }: TextNews): Link[] => linksOf(textOf(bookId, textId))
+
 // saveTextPosition moves the voice too, when the recording is linked to the text, and answers where to.
-export function saveTextPosition(userId: string, bookId: string, { cfi, percent, place, age }: TextNews): TextAnswer {
+export function saveTextPosition(userId: string, bookId: string, news: TextNews): TextAnswer {
+   const { cfi, percent, place, age } = news
+   const fileId = textOf(bookId, news.textId)
    const updatedAt = new Date(Date.now() - age)
-   if (age > 0 && updatedAt <= (findPlace(userId, bookId)?.updatedAt ?? 0)) {
+   const isLate = (known: { updatedAt: Date } | undefined) => age > 0 && updatedAt <= (known?.updatedAt ?? 0)
+   if (isLate(listPages(userId, bookId).find((page) => page.fileId === fileId))) {
       return { isTaken: false, voice: null }
    }
-   const voice = place && voiceAt(linksOf(bookId), place)
+   savePage({ userId, fileId, cfi, percent, updatedAt })
+   // It is the last page of this text all the same, though the person has read another one or listened since.
+   if (isLate(findPlace(userId, bookId))) {
+      return { isTaken: false, voice: null }
+   }
+   const voice = place && voiceAt(linksOf(fileId), place)
    saveProgress(userId, bookId, {
-      textCfi: cfi,
-      textSection: null,
-      textAt: null,
-      ...(voice && { audioFileId: voice.fileId, audioMs: voice.ms }),
+      ...(voice && { audioFileId: voice.fileId, audioMs: voice.ms, audioAt: updatedAt }),
+      lastTextId: fileId,
       updatedAt,
       ...advance(userId, bookId, percent),
    })
    return { isTaken: true, voice: voice ?? null }
 }
 
-// textOfVoice answers where in the text the voice is and how much of the book is behind. Without links the recording is
-// all there is to count by. With them it may turn out to be a part of the book.
-function textOfVoice(bookId: string, voice: VoicePlace, heard: number) {
-   const links = linksOf(bookId)
+// percentOfVoice answers how much of the book is behind. Without links the recording is all there is to count by. With them
+// it may turn out to be a part of the book.
+function percentOfVoice(userId: string, bookId: string, voice: VoicePlace, heard: number): number {
+   const last = findProgress(userId, bookId)?.lastTextId
+   const texts = linksOfTexts(bookId).sort((a, b) => Number(b.id === last) - Number(a.id === last))
+   const { links = [] } = texts.find((text) => isInside(text.links, voice)) ?? texts.find((text) => text.links.length > 0) ?? {}
    const link = linkAt(links, voice)
-   if (link === undefined) {
-      return { percent: heard }
-   }
    const isOver = heard >= FINISHED && isWhole(links)
-   return { textSection: link.section, textAt: link.at, percent: isOver ? heard : link.percent }
+   return link === undefined || isOver ? heard : link.percent
 }
 
 export function saveAudioPosition(
@@ -77,16 +162,16 @@ export function saveAudioPosition(
    const audio = listAudio(bookId)
    const index = audio.findIndex(({ id }) => id === fileId)
    if (index === -1) {
-      throw refusal(404, 'Этой записи уже нет')
+      throw refusal(404, 'recordingGone')
    }
    const length = (part: typeof audio) => part.reduce((sum, { durationMs }) => sum + durationMs, 0)
    const heard = Math.min(1, (length(audio.slice(0, index)) + ms) / Math.max(1, length(audio)))
-   const { percent, ...text } = textOfVoice(bookId, { fileId, ms }, heard)
+   const percent = percentOfVoice(userId, bookId, { fileId, ms }, heard)
 
    saveProgress(userId, bookId, {
       audioFileId: fileId,
       audioMs: ms,
-      ...text,
+      audioAt: at,
       updatedAt: at,
       ...advance(userId, bookId, percent),
    })

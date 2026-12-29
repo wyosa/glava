@@ -15,7 +15,9 @@ import { useSleepTimer } from '~/composables/useSleepTimer'
 import { useUntoldPages } from '~/composables/useUntoldPages'
 import { useUntoldPlaces } from '~/composables/useUntoldPlaces'
 import { useVolume } from '~/composables/useVolume'
+import { textsOf } from '~/lib/bookTexts'
 import { isRefusal } from '~/lib/errors'
+import { t } from '~/lib/i18n'
 import { deviceId } from '~/lib/ownDevice'
 import { inBook, segmentsOf, trackAt, tracksOf } from '~/lib/timeline'
 
@@ -60,11 +62,14 @@ export const usePlayer = defineStore('player', () => {
    const awayDevice = computed(() => {
       const { device = null, isPlaying: plays = false } = devices.playback ?? {}
       const isConnected = devices.devices.some(({ id }) => id === device?.id)
-      return !isHere.value && (plays || (isPausedFromHere.value && isConnected)) ? device : null
+      const isAway = !isHere.value && (plays || (isPausedFromHere.value && isConnected))
+      // The server forgets the name of a device that is gone.
+      return isAway && device ? { ...device, name: device.name || t('device.other') } : null
    })
    const awayText = computed(() => {
       const { id = '', name = '' } = awayDevice.value ?? {}
-      return `${isPlaying.value ? 'Играет' : 'На паузе'}: ${devices.others.find((other) => other.id === id)?.name ?? name}`
+      const device = devices.others.find((other) => other.id === id)?.name ?? name
+      return t(isPlaying.value ? 'player.playsOn' : 'player.pausedOn', { device })
    })
    // The device that is about to take the sound over.
    const nextDevice = ref('')
@@ -233,11 +238,7 @@ export const usePlayer = defineStore('player', () => {
          const { name = '' } = reason instanceof DOMException ? reason : {}
          // A new file cuts off the start of the previous one: that is no failure.
          if (name !== 'AbortError' && isHere.value) {
-            fail(
-               name === 'NotAllowedError'
-                  ? 'Браузер не включил звук сам. Нажмите ещё раз'
-                  : 'Не получилось включить. Проверьте интернет и попробуйте ещё раз',
-            )
+            fail(name === 'NotAllowedError' ? t('player.notAllowed') : t('player.notStarted'))
          }
       })
    }
@@ -363,7 +364,7 @@ export const usePlayer = defineStore('player', () => {
          isPausedFromHere.value = false
          // The guess was wrong: the server repeats what is true.
          devices.connect()
-         explain(`Нет ответа: ${device.name}. Откройте там «главу» и коснитесь экрана`)
+         explain(t('player.noAnswer', { device: device.name }))
       }
    }
 
@@ -391,15 +392,16 @@ export const usePlayer = defineStore('player', () => {
    // placeOfPage is where the voice reads the page the person has turned to on this device, while the server does not know of
    // it yet. What they did last counts, the page or the sound.
    function placeOfPage(next: Book, soundAt: number): number | undefined {
-      const page = untoldPages.pages[next.id]
+      const page = untoldPages.lastOf(next.id)
       if (page?.place === undefined || page.at <= soundAt || isWork.value) {
          return undefined
       }
-      const voice = voiceAt(cache.getQueryData<Link[]>(linksQuery(next.id).key) ?? [], page.place)
+      const textId = page.textId ?? textsOf(next)[0]?.id ?? ''
+      const voice = voiceAt(cache.getQueryData<Link[]>(linksQuery(next.id, textId).key) ?? [], page.place)
       if (voice === undefined) {
          return undefined
       }
-      untoldPages.forget(next.id)
+      untoldPages.forget(page)
       return inBook(tracks.value, voice.fileId, voice.ms)
    }
 
@@ -682,7 +684,7 @@ export const usePlayer = defineStore('player', () => {
    })
    useEventListener(audio, 'error', () => {
       if (isHere.value) {
-         fail('Аудио не загрузилось. Проверьте интернет и попробуйте ещё раз')
+         fail(t('player.notLoaded'))
       }
    })
    // A phone may close a page that nobody sees without a goodbye.

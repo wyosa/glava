@@ -13,7 +13,11 @@ export default defineNuxtConfig({
    components: false,
    imports: { scan: false },
    css: ['~/assets/main.css'],
-   vite: { plugins: [tailwindcss()] },
+   vite: {
+      plugins: [tailwindcss()],
+      // The parts of vue-i18n the app does without stay out of the build.
+      define: { __VUE_I18N_FULL_INSTALL__: false, __VUE_I18N_LEGACY_API__: false, __INTLIFY_PROD_DEVTOOLS__: false },
+   },
    // The Node server under Bun streams files in both directions; the preset of Bun holds them in memory.
    nitro: {
       preset: 'node-server',
@@ -32,7 +36,8 @@ export default defineNuxtConfig({
    telemetry: false,
    app: {
       head: {
-         htmlAttrs: { lang: 'ru' },
+         // Until app/plugins/locale.ts knows the language of the person.
+         htmlAttrs: { lang: 'en' },
          title: 'глава',
          viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
          meta: [{ name: 'robots', content: 'noindex' }, ...appHead.meta],

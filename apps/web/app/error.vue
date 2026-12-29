@@ -3,6 +3,7 @@ import type { NuxtError } from '#app'
 import { IconCloudOff, IconMapQuestion } from '@tabler/icons-vue'
 import AppButton from '~/components/ui/AppButton.vue'
 import AppEmpty from '~/components/ui/AppEmpty.vue'
+import { t } from '~/lib/i18n'
 
 const { error } = defineProps<{ error: NuxtError }>()
 const isMissing = computed(() => error.statusCode === 404)
@@ -11,16 +12,11 @@ const reload = () => window.location.reload()
 
 <template>
    <main class="grid min-h-dvh place-items-center px-4">
-      <AppEmpty
-         v-if="isMissing"
-         :icon="IconMapQuestion"
-         title="Такой страницы нет"
-         text="Возможно, её удалили или в ссылке ошибка"
-      >
-         <AppButton @click="clearError({ redirect: '/' })">На главную</AppButton>
+      <AppEmpty v-if="isMissing" :icon="IconMapQuestion" :title="t('errors.noPage')" :text="t('errors.noPageText')">
+         <AppButton @click="clearError({ redirect: '/' })">{{ t('errors.toHome') }}</AppButton>
       </AppEmpty>
-      <AppEmpty v-else :icon="IconCloudOff" title="Нет связи с библиотекой" text="Проверьте интернет и попробуйте ещё раз">
-         <AppButton @click="reload">Повторить</AppButton>
+      <AppEmpty v-else :icon="IconCloudOff" :title="t('errors.offline')" :text="t('errors.offlineText')">
+         <AppButton @click="reload">{{ t('common.retry') }}</AppButton>
       </AppEmpty>
    </main>
 </template>

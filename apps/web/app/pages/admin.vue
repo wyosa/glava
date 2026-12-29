@@ -3,6 +3,7 @@ import AppTitleRow from '~/components/ui/AppTitleRow.vue'
 import AppTitleWord from '~/components/ui/AppTitleWord.vue'
 import { useAuthors, useBookList } from '~/composables/useBooks'
 import { useSession } from '~/composables/useSession'
+import { t } from '~/lib/i18n'
 
 // The frame of the whole section; a page inside may ask for a stricter role.
 definePageMeta({
@@ -15,17 +16,17 @@ const route = useRoute()
 const { data: books } = useBookList({})
 const { data: authors } = useAuthors()
 const sections = computed(() => [
-   { route: 'admin-books' as const, path: '/admin/books', label: 'Книги', count: books.value?.length },
-   { route: 'admin-authors' as const, path: '/admin/authors', label: 'Авторы', count: authors.value?.length },
-   { route: 'admin-genres' as const, path: '/admin/genres', label: 'Жанры и серии' },
-   ...(role.value === 'admin' ? [{ route: 'admin-users' as const, path: '/admin/users', label: 'Люди' }] : []),
+   { route: 'admin-books' as const, path: '/admin/books', label: t('words.books'), count: books.value?.length },
+   { route: 'admin-authors' as const, path: '/admin/authors', label: t('words.authors'), count: authors.value?.length },
+   { route: 'admin-genres' as const, path: '/admin/genres', label: t('admin.genresAndSeries') },
+   ...(role.value === 'admin' ? [{ route: 'admin-users' as const, path: '/admin/users', label: t('words.people') }] : []),
 ])
-useHead({ title: () => sections.value.find(({ path }) => route.path.startsWith(path))?.label ?? 'Админка' })
+useHead({ title: () => sections.value.find(({ path }) => route.path.startsWith(path))?.label ?? t('nav.admin') })
 </script>
 
 <template>
    <div>
-      <nav aria-label="Разделы админки" class="mb-4 md:mb-5">
+      <nav :aria-label="t('admin.sections')" class="mb-4 md:mb-5">
          <AppTitleRow>
             <NuxtLink
                v-for="section in sections"

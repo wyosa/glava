@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { t } from '~/lib/i18n'
+
 // The heading of the window with TimecodeLists. Both need TabsRoot around the window.
-const tabs = [
-   { value: 'chapters', label: 'Главы' },
-   { value: 'positions', label: 'История' },
-]
+const tabs = computed(() => [
+   { value: 'chapters', label: t('words.chapters') },
+   { value: 'positions', label: t('player.history') },
+])
 </script>
 
 <template>

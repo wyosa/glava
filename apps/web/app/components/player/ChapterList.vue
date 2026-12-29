@@ -2,6 +2,7 @@
 import type { Book } from '~/lib/types'
 import TimecodeRow from '~/components/player/TimecodeRow.vue'
 import { usePlayer } from '~/composables/usePlayer'
+import { t } from '~/lib/i18n'
 import { segmentsOf } from '~/lib/timeline'
 
 // folded: a long list shows its beginning first, so that the rest of a page stays near.
@@ -20,6 +21,15 @@ const segments = computed(() =>
 const isUnfolded = ref(false)
 const shown = computed(() => (folded && !isUnfolded.value ? segments.value.slice(0, SHORT) : segments.value))
 const isCurrent = (start: number) => player.book?.id === book.id && player.segment?.start === start
+
+// The list folds above its button. The button stays where it was pressed, or the page would run past the chapters.
+const toggle = useTemplateRef<HTMLElement>('toggle')
+async function fold(): Promise<void> {
+   const before = toggle.value?.getBoundingClientRect().top ?? 0
+   isUnfolded.value = false
+   await nextTick()
+   window.scrollBy({ top: (toggle.value?.getBoundingClientRect().top ?? 0) - before, behavior: 'instant' })
+}
 
 function pick(start: number): void {
    player.open(book, start)
@@ -48,12 +58,13 @@ onMounted(() => {
          />
       </ol>
       <button
-         v-if="shown.length < segments.length"
+         v-if="folded && segments.length > SHORT"
+         ref="toggle"
          type="button"
          class="h-11 font-semibold text-primary"
-         @click="isUnfolded = true"
+         @click="isUnfolded ? fold() : (isUnfolded = true)"
       >
-         Все главы, {{ segments.length }}
+         {{ isUnfolded ? t('chapters.fold') : t('chapters.all', { n: segments.length }) }}
       </button>
    </div>
 </template>

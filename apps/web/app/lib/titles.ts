@@ -1,4 +1,5 @@
 import type { AuthorRole } from '#shared/books'
+import { yearText } from './format'
 import { authorNames } from './people'
 
 interface TitledBook {
@@ -10,7 +11,7 @@ interface TitledBook {
 // bookTitle names a book on the tab of the browser: Фёдор Достоевский. Игрок (1866).
 export function bookTitle({ title, year, authors }: TitledBook): string {
    const names = authorNames(authors)
-   const dated = year === null ? title : `${title} (${year})`
+   const dated = year === null ? title : `${title} (${yearText(year)})`
    return names === '' ? dated : `${names}. ${dated}`
 }
 

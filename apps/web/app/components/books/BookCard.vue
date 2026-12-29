@@ -8,7 +8,8 @@ import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { useBookMarks } from '~/composables/useBooks'
 import { useSession } from '~/composables/useSession'
-import { decimal } from '~/lib/format'
+import { decimal, yearText } from '~/lib/format'
+import { t } from '~/lib/i18n'
 import { numberInSeries } from '~/lib/series'
 
 // personal: the card stands on the page of a person and shows their rating, not the marks of who looks.
@@ -34,7 +35,7 @@ const link = computed(() =>
       ? {}
       : { to: { name: editing ? ('admin-books-id' as const) : ('books-id' as const), params: { id: book.id } } },
 )
-const byline = computed(() => (numbered && numberInSeries(book.seriesNumber)) || book.authors || 'Без автора')
+const byline = computed(() => (numbered && numberInSeries(book.seriesNumber)) || book.authors || t('book.noAuthor'))
 const hasFiles = computed(() => book.hasText || book.hasAudio)
 </script>
 
@@ -46,7 +47,7 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
             <span
                v-if="book.status === 'done'"
                class="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-done text-white"
-               title="Прочитано"
+               :title="t('statuses.done')"
             >
                <IconCheck class="size-4.5" stroke="3" />
             </span>
@@ -54,7 +55,7 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
                v-else-if="book.status !== 'reading'"
                type="button"
                class="absolute top-1 right-1 z-10 size-11 *:absolute *:top-2 *:left-2 *:size-7"
-               :aria-label="isWanted ? `Убрать «${book.title}» из «Хочу прочитать»` : `Хочу прочитать «${book.title}»`"
+               :aria-label="t(isWanted ? 'book.unwantNamed' : 'book.wantNamed', { title: book.title })"
                :aria-pressed="isWanted"
                @click="mark({ id: book.id, status: isWanted ? null : 'want' })"
             >
@@ -71,7 +72,7 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
             <AppProgress
                v-if="!editing && book.status === 'reading' && book.percent"
                :value="book.percent"
-               label="Пройдено"
+               :label="t('book.progress')"
                reading
                class="absolute inset-x-0 top-2"
             />
@@ -85,7 +86,7 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
                >{{ book.title }}</component
             >
             <span v-if="book.year" class="shrink-0 font-normal text-muted" :class="small ? 'text-[13px]' : 'text-sm'">{{
-               book.year
+               yearText(book.year)
             }}</span>
          </h3>
          <p class="truncate text-muted" :class="small ? 'text-[13px]' : 'text-sm'">{{ byline }}</p>
@@ -97,19 +98,23 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
          >
             <span v-if="hasFiles" class="flex h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 font-medium text-muted">
                <template v-if="book.hasText && book.hasAudio">
-                  <IconAlignLeft2 class="size-4.5" aria-label="Есть текст" />
-                  <IconHeadphones class="size-4.5" aria-label="Есть аудио" />
+                  <IconAlignLeft2 class="size-4.5" :aria-label="t('book.hasText')" />
+                  <IconHeadphones class="size-4.5" :aria-label="t('book.hasAudio')" />
                </template>
                <template v-else-if="book.hasText"
-                  ><IconAlignLeft2 class="size-4.5" aria-hidden="true" /><span class="@max-[8rem]:sr-only">Текст</span></template
+                  ><IconAlignLeft2 class="size-4.5" aria-hidden="true" /><span class="@max-[8rem]:sr-only">{{
+                     t('words.text')
+                  }}</span></template
                >
                <template v-else
-                  ><IconHeadphones class="size-4.5" aria-hidden="true" /><span class="@max-[8rem]:sr-only">Аудио</span></template
+                  ><IconHeadphones class="size-4.5" aria-hidden="true" /><span class="@max-[8rem]:sr-only">{{
+                     t('words.audio')
+                  }}</span></template
                >
             </span>
-            <span v-else-if="editing" class="flex h-7 items-center rounded-full bg-accent-soft px-2.5 font-medium text-accent"
-               >Нет файлов</span
-            >
+            <span v-else-if="editing" class="flex h-7 items-center rounded-full bg-accent-soft px-2.5 font-medium text-accent">{{
+               t('book.noFiles')
+            }}</span>
             <span v-if="rating" class="flex items-center gap-1 font-medium"
                ><IconStarFilled class="size-3.5" />{{ decimal(rating) }}</span
             >

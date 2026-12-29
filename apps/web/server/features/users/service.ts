@@ -19,7 +19,7 @@ export function createInvite(role: Role, createdBy: string | null): string {
 export function inviteFirstAdmin(): void {
    deleteServerInvites()
    if (!hasActiveAdmin()) {
-      console.warn(`\nАдмина пока нет. Регистрация админа: ${env.appUrl}/invite/${createInvite('admin', null)}\n`)
+      console.warn(`\nThere is no admin yet. Sign up as one: ${env.appUrl}/invite/${createInvite('admin', null)}\n`)
    }
 }
 
@@ -49,12 +49,12 @@ export function changePerson(id: string, { name, image, banner, handle }: Person
 function freeHandle(text: string, personId: string): string {
    const handle = toHandle(text)
    const problem = handleProblem(handle)
-   if (problem !== '') {
-      throw refusal(400, problem)
+   if (problem !== undefined) {
+      throw refusal(400, problem.code, problem.values)
    }
    const owner = findHandleOwner(handle)
    if (owner !== undefined && owner !== personId) {
-      throw refusal(409, 'Эта ссылка уже занята. Выберите другую')
+      throw refusal(409, 'handleTaken')
    }
    return handle
 }

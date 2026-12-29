@@ -10,6 +10,7 @@ import { useSaved } from '~/composables/useSaved'
 import { useUntoldPages } from '~/composables/useUntoldPages'
 import { useUntoldPlaces } from '~/composables/useUntoldPlaces'
 import { useLinks } from '~/composables/useVoice'
+import { placeIn, targetOf } from '~/lib/bookTexts'
 import { fileUrl } from '~/lib/files'
 import { defaultLook } from '~/lib/readerLook'
 
@@ -48,19 +49,18 @@ export function useEpub(id: MaybeRefOrGetter<string | undefined>) {
    })
 }
 
-function toldPlace(progress: Book['progress'] | undefined): string | TextPlace | null {
-   const { textCfi = null, textSection = null, textAt = null } = progress ?? {}
-   return textSection === null || textAt === null ? textCfi : { section: textSection, at: textAt }
-}
-
-// useTextPosition keeps the last place shown and sends it a moment after the pages stop turning, and it goes where another
-// device of the person has turned them.
-export function useTextPosition(bookId: string, goTo: (cfi: string) => Promise<unknown>) {
+// useTextPosition keeps the last place shown in one text of the book and sends it a moment after the pages stop turning, and
+// it goes where another device of the person has turned them.
+export function useTextPosition(
+   bookId: string,
+   textId: MaybeRefOrGetter<string | undefined>,
+   goTo: (cfi: string) => Promise<unknown>,
+) {
    const refreshBooks = useRefreshBooks()
    const pages = useUntoldPages()
    const places = useUntoldPlaces()
    const { data: book, refetch } = useBook(bookId)
-   const { data: links, refresh: refreshLinks } = useLinks(book)
+   const { data: links, refresh: refreshLinks } = useLinks(book, textId)
    // The places of this device: the server repeats them, and that is no reason to go back.
    const own = new Set<string>()
    // What the server has said last. Without a network an older answer comes back from the cache.
@@ -71,11 +71,12 @@ export function useTextPosition(bookId: string, goTo: (cfi: string) => Promise<u
 
    // The last place in the book, whether it was read or heard, on this device or on another one.
    function lastPlace(): string | TextPlace | null {
-      return untoldPlace() ?? toldPlace(book.value?.progress)
+      const told = placeIn(book.value?.progress, toValue(textId) ?? '')
+      return untoldPlace() ?? (told ? targetOf(told) : null)
    }
 
    function untoldPlace(): string | TextPlace | undefined {
-      const page = pages.pages[bookId]
+      const page = pages.pageIn(bookId, toValue(textId) ?? '')
       const heard = places.places[bookId]
       const isHeardLast = heard !== undefined && (page === undefined || heard.at > page.at)
       return (isHeardLast ? linkAt(links.value ?? [], heard) : undefined) ?? page?.cfi
@@ -90,16 +91,28 @@ export function useTextPosition(bookId: string, goTo: (cfi: string) => Promise<u
       await refreshLinks()
       start.value = lastPlace()
    }
-   void findStart()
+   // Which text it is may be known only after the book.
+   watch(
+      () => toValue(textId),
+      (id) => {
+         start.value = undefined
+         if (id !== undefined) {
+            void findStart()
+         }
+      },
+      { immediate: true },
+   )
 
    // turnedElsewhere is the page another device has turned to, if the answer of the server tells of one.
    function turnedElsewhere(progress: Book['progress'] | undefined): string | undefined {
-      const { textCfi: cfi = null, textSection = null, updatedAt = '' } = progress ?? {}
-      const isNews = updatedAt > known.at && cfi !== known.cfi
-      if (updatedAt > known.at) {
-         known = { cfi, at: updatedAt }
+      const told = placeIn(progress, toValue(textId) ?? '')
+      if (told === undefined || told.updatedAt <= known.at) {
+         return undefined
       }
-      return isNews && start.value !== undefined && cfi !== null && textSection === null && !own.has(cfi) ? cfi : undefined
+      const { cfi, section, updatedAt } = told
+      const isNews = cfi !== known.cfi && start.value !== undefined
+      known = { cfi, at: updatedAt }
+      return isNews && cfi !== null && section === null && !own.has(cfi) ? cfi : undefined
    }
 
    watch(
@@ -107,7 +120,10 @@ export function useTextPosition(bookId: string, goTo: (cfi: string) => Promise<u
       async (progress) => {
          const cfi = turnedElsewhere(progress)
          if (cfi !== undefined) {
-            pages.forget(bookId)
+            const untold = pages.pageIn(bookId, toValue(textId) ?? '')
+            if (untold !== undefined) {
+               pages.forget(untold)
+            }
             following += 1
             // A book that is still opening opens at the new place anyway.
             await goTo(cfi).catch(() => undefined)
@@ -134,7 +150,7 @@ export function useTextPosition(bookId: string, goTo: (cfi: string) => Promise<u
       // would slide back.
       if (!isKnown) {
          own.add(cfi)
-         pages.keep(bookId, { cfi, percent, place, at: Date.now() })
+         pages.keep({ bookId, textId: toValue(textId), cfi, percent, place, at: Date.now() })
          void sendLater()
       }
    }

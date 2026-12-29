@@ -6,6 +6,16 @@ export const RATING = { min: 0.5, max: 5, step: 0.5 } as const
 export const AUTHOR_ROLES = ['author', 'translator', 'narrator'] as const
 export type AuthorRole = (typeof AUTHOR_ROLES)[number]
 
+export interface NamedBook {
+   title: string
+   authors: { name: string; role: AuthorRole }[]
+}
+
+// isNamed tells whether a book can be recognised without its files: by the title and the author.
+export function isNamed({ title, authors }: NamedBook): boolean {
+   return title.trim() !== '' && authors.some(({ name, role }) => role === 'author' && name.trim() !== '')
+}
+
 export const FILE_TYPES = ['epub', 'audio'] as const
 export type FileType = (typeof FILE_TYPES)[number]
 

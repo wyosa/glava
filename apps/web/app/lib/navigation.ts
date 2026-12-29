@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import type { Role } from '#shared/roles'
+import type { MessageKey } from '~/lib/i18n'
 import {
    IconBook,
    IconBookFilled,
@@ -13,13 +14,15 @@ import {
 } from '@tabler/icons-vue'
 import { pageOf } from './people'
 
-interface Section {
+export interface Section {
    to: RouteLocationRaw
    // The addresses that belong to the section, each with everything under it.
    paths: string[]
-   label: string
+   label: MessageKey
    icon: Component
    activeIcon: Component
+   // Opens a menu with this page, the settings and the way out.
+   menu?: true
 }
 
 interface Viewer {
@@ -28,18 +31,18 @@ interface Viewer {
    handle?: string | null
 }
 
-const home: Section = { to: { name: 'index' }, paths: ['/'], label: 'Главная', icon: IconHome, activeIcon: IconHomeFilled }
+const home: Section = { to: { name: 'index' }, paths: ['/'], label: 'nav.home', icon: IconHome, activeIcon: IconHomeFilled }
 const library: Section = {
    to: { name: 'my' },
    paths: ['/my'],
-   label: 'Библиотека',
+   label: 'nav.library',
    icon: IconBook,
    activeIcon: IconBookFilled,
 }
 const admin: Section = {
    to: { name: 'admin-books' },
    paths: ['/admin'],
-   label: 'Админка',
+   label: 'nav.admin',
    icon: IconShield,
    activeIcon: IconShieldFilled,
 }
@@ -49,9 +52,10 @@ const adminRoles: Role[] = ['admin', 'editor']
 const profileOf = (user: Viewer): Section => ({
    to: pageOf(user),
    paths: ['/settings', `/people/${user.id}`, ...(typeof user.handle === 'string' ? [`/${user.handle}`] : [])],
-   label: 'Профиль',
+   label: 'nav.profile',
    icon: IconUser,
    activeIcon: IconUserFilled,
+   menu: true,
 })
 
 export function sectionsFor(user: Viewer | undefined): Section[] {

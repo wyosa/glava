@@ -1,9 +1,3 @@
-import type { Role } from '#shared/roles'
+import { t } from '~/lib/i18n'
 
-export const roleNames: Record<Role, string> = {
-   admin: 'Админ',
-   editor: 'Редактор',
-   user: 'Читатель',
-}
-
-export const roleOptions = (['user', 'editor', 'admin'] as const).map((value) => ({ value, label: roleNames[value] }))
+export const roleOptions = () => (['user', 'editor', 'admin'] as const).map((value) => ({ value, label: t(`roles.${value}`) }))

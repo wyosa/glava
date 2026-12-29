@@ -4,6 +4,7 @@ import { refDebounced } from '@vueuse/core'
 import AppSearch from '~/components/ui/AppSearch.vue'
 import { findIn, MOST_FOUND } from '~/lib/bookSearch'
 import { count } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 // The words stay after the window is closed: the person comes back for the next place.
 const { read } = defineProps<{ read: () => Promise<ReadSection[]> }>()
@@ -26,20 +27,18 @@ const found = computed(() => findIn(sections.value ?? [], settled.value))
 const isShort = computed(() => settled.value.trim().length < 2)
 const summary = computed(() => {
    if (isBroken.value) {
-      return 'Не получилось прочитать текст книги'
+      return t('reader.searchFailed')
    }
    if (isShort.value) {
-      return 'Слово или фраза из книги'
+      return t('reader.searchHint')
    }
    if (sections.value === undefined) {
-      return 'Ищем…'
+      return t('reader.searching')
    }
    if (found.value.length === 0) {
-      return 'Ничего не нашлось'
+      return t('common.nothingFound')
    }
-   return found.value.length === MOST_FOUND
-      ? `Первые ${MOST_FOUND} мест. Уточните запрос`
-      : count(found.value.length, 'место', 'места', 'мест')
+   return found.value.length === MOST_FOUND ? t('reader.tooMany', { n: MOST_FOUND }) : count(found.value.length, 'count.places')
 })
 // The name of a chapter stands once, over its first place.
 const isFirst = (i: number) => found.value[i]?.chapter !== '' && found.value[i]?.chapter !== found.value[i - 1]?.chapter
@@ -49,7 +48,7 @@ const isFirst = (i: number) => found.value[i]?.chapter !== '' && found.value[i]?
    <div>
       <div class="sticky top-0 z-10 bg-panel pb-2">
          <!-- White is not a colour of a dark page. -->
-         <AppSearch v-model="query" label="Поиск по книге" autofocus class="focus-within:bg-surface" />
+         <AppSearch v-model="query" :label="t('reader.search')" autofocus class="focus-within:bg-surface" />
          <p class="mt-2 text-sm opacity-60" role="status">{{ summary }}</p>
       </div>
       <ol v-if="!isShort" class="-mx-3">

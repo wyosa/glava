@@ -2,8 +2,7 @@ import type { Command, Device, Message, Place, Playback } from '../../../shared/
 import type { TextAnswer, TextNews } from '../library/service'
 import { PING_EVERY, SILENCE, TELL_EVERY } from '../../../shared/player'
 import { refusal } from '../../core/errors'
-import { linksOf } from '../chapters/service'
-import { findPlace, saveAudioPosition, saveTextPosition } from '../library/service'
+import { findPlace, linksToRead, saveAudioPosition, saveTextPosition } from '../library/service'
 import { findPlayer, savePlayer } from './store'
 
 // A device that leaves without a goodbye, a phone that fell asleep for one, misses two pings.
@@ -203,7 +202,7 @@ export function report(userId: string, deviceId: string, news: Report): Playback
    if (held?.bookId !== bookId || held.speed !== speed) {
       savePlayer(userId, { bookId, speed })
    }
-   const device = { id: deviceId, name: room.connections.get(deviceId)?.device.name ?? 'Другое устройство' }
+   const device = { id: deviceId, name: room.connections.get(deviceId)?.device.name ?? '' }
    hold(room, { bookId, fileId, ms, isPlaying, speed, sleep, device, at, n }, deviceId)
    return show(room.held)
 }
@@ -214,7 +213,7 @@ export function report(userId: string, deviceId: string, news: Report): Playback
 export function saveReading(userId: string, bookId: string, news: TextNews): TextAnswer {
    const room = roomOf(userId)
    const held = room.held?.bookId === bookId ? room.held : null
-   if (held?.isPlaying === true && linksOf(bookId).length > 0) {
+   if (held?.isPlaying === true && linksToRead(bookId, news).length > 0) {
       return { isTaken: false, voice: null }
    }
    const answer = saveTextPosition(userId, bookId, news)
@@ -237,7 +236,7 @@ export function close(userId: string, deviceId: string): void {
 export function command(userId: string, deviceId: string, asked: Command): void {
    const connection = roomOf(userId).connections.get(deviceId)
    if (connection === undefined) {
-      throw refusal(404, 'Это устройство не на связи')
+      throw refusal(404, 'deviceGone')
    }
    connection.send({ type: 'command', command: asked })
 }

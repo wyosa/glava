@@ -31,17 +31,17 @@ describe('pages of a book', () => {
    test('the words under the text', () => {
       expect(chapterAt(pages, 0)).toBeUndefined()
       expect(restText(pages, 0)).toBe('')
-      expect(placeText(pages, 1)).toBe('2 из 16')
-      expect(restText(pages, 8)).toBe('Ещё 2 страницы в главе')
-      expect(restText(pages, 10)).toBe('Конец главы')
-      expect(restText(pages, 15)).toBe('Конец главы')
+      expect(placeText(pages, 1)).toBe('2 of 16')
+      expect(restText(pages, 8)).toBe('2 pages left in the chapter')
+      expect(restText(pages, 10)).toBe('End of the chapter')
+      expect(restText(pages, 15)).toBe('End of the chapter')
    })
 
    test('two pages side by side have two numbers', () => {
       const spread = { ...pages, columns: 2 }
       expect(pageText(spread, 1)).toBe('3–4')
-      expect(placeText(spread, 1)).toBe('3–4 из 32')
-      expect(restText(spread, 8)).toBe('Ещё 4 страницы в главе')
+      expect(placeText(spread, 1)).toBe('3–4 of 32')
+      expect(restText(spread, 8)).toBe('4 pages left in the chapter')
    })
 
    test('before the count the sizes of the sections stand for it', () => {
@@ -58,7 +58,7 @@ describe('pages of a book', () => {
       expect(guessPages(book, false)).toEqual({
          sections: [1, 10, 3, 0],
          chapters: [
-            { title: 'Глава 1', depth: 0, start: 1 },
+            { title: 'Chapter 1', depth: 0, start: 1 },
             { title: 'Утро', depth: 1, start: 11 },
             { title: 'Вечер', depth: 1, start: 11 },
          ],

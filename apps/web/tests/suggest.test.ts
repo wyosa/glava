@@ -9,6 +9,7 @@ import { register, send } from './client'
 import { playModel } from './model'
 
 let asked = ''
+let told = ''
 let answer: unknown
 
 const container = `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>`
@@ -18,27 +19,29 @@ const pixel = Uint8Array.fromBase64(
    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
 )
 
-playModel((material) => {
+playModel((material, instructions) => {
    asked = material
+   told = instructions
    return answer
 })
 
+const empty = {
+   description: '',
+   cover: null,
+   age: null,
+   year: null,
+   language: null,
+   series: null,
+   seriesNumber: null,
+   authors: [],
+   genres: [],
+}
+
 test('the model fills in the form from the file, and the book itself stays as it was', async () => {
    const { cookie } = await register('suggest editor', 'editor')
-   const empty = {
-      description: '',
-      cover: null,
-      age: null,
-      year: null,
-      language: null,
-      series: null,
-      seriesNumber: null,
-      authors: [],
-      genres: [],
-   }
    const made = await send('POST', '/books', { cookie, body: { title: 'solaris', ...empty } })
    const { id } = (await made.json()) as { id: string }
-   const suggest = async () => send('POST', `/editor/books/${id}/suggest`, { cookie })
+   const suggest = async () => send('POST', `/editor/books/${id}/suggest`, { cookie, body: { title: 'solaris', authors: [] } })
    expect((await suggest()).status).toBe(409)
 
    const text = (value: string) => new TextEncoder().encode(value)
@@ -80,4 +83,47 @@ test('the model fills in the form from the file, and the book itself stays as it
 
    answer = { title: 'Ответ не по форме' }
    expect((await suggest()).status).toBe(502)
+})
+
+test('without files the title and the author typed in the form are enough', async () => {
+   const { cookie } = await register('suggest by name', 'editor')
+   const made = await send('POST', '/books', { cookie, body: { title: 'Без имени', ...empty } })
+   const { id } = (await made.json()) as { id: string }
+   const suggest = async (title: string, authors: { name: string; role: string }[]) =>
+      send('POST', `/editor/books/${id}/suggest`, { cookie, body: { title, authors } })
+   const lem = { name: 'Лем', role: 'author' }
+
+   asked = ''
+   expect((await suggest('Солярис', [])).status).toBe(409)
+   expect((await suggest(' ', [lem])).status).toBe(409)
+   expect((await suggest('Солярис', [{ name: ' ', role: 'author' }])).status).toBe(409)
+   expect((await suggest('Солярис', [{ name: 'Дмитрий Брускин', role: 'translator' }])).status).toBe(409)
+   expect(asked).toBe('')
+
+   // The names stay as they are typed, whatever the model makes of them.
+   answer = { ...empty, title: 'Solaris', authors: [{ name: 'Станислав Лем', role: 'author' }], year: 1961 }
+   const suggestion = await suggest('Солярис', [lem, { name: '', role: 'author' }])
+   expect(await suggestion.json()).toMatchObject({ title: '', authors: [], year: 1961, cover: null })
+   expect(JSON.parse(asked)).toMatchObject({ card: { title: 'Солярис', authors: [lem] }, files: [] })
+
+   answer = { ...empty, title: 'Солярис', description: '...', language: 'ru' }
+   expect((await suggest('Солярис', [lem])).status).toBe(404)
+})
+
+test('the card is written in the language of the app, and in Russian for an app that does not name it', async () => {
+   const { cookie } = await register('suggest in English', 'editor')
+   const made = await send('POST', '/books', { cookie, body: { title: 'Solaris', ...empty } })
+   const { id } = (await made.json()) as { id: string }
+   const suggest = async (locale?: string) =>
+      send('POST', `/editor/books/${id}/suggest`, {
+         cookie,
+         body: { title: 'Solaris', authors: [{ name: 'Lem', role: 'author' }], locale },
+      })
+   answer = { ...empty, title: 'Solaris', year: 1961 }
+
+   expect((await suggest('en')).status).toBe(200)
+   expect(told).toContain('Write in English')
+   expect((await suggest()).status).toBe(200)
+   expect(told).toContain('Write in Russian')
+   expect((await suggest('xx')).status).toBe(400)
 })

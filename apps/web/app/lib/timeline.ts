@@ -1,3 +1,5 @@
+import { t } from '~/lib/i18n'
+
 interface AudioFile {
    id: string
    name: string
@@ -50,7 +52,7 @@ export function segmentsOf(files: AudioFile[], chapters: Timecode[]): Segment[] 
       }
       const [first, ...rest] = own
       return first === undefined || first.start - base > NEAR_START
-         ? [{ title: 'Начало', start: base }, ...own]
+         ? [{ title: t('chapters.start'), start: base }, ...own]
          : [{ ...first, start: base }, ...rest]
    })
    const end = tracks.at(-1)?.end ?? 0

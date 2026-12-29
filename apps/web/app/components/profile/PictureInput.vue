@@ -11,6 +11,7 @@ import AppSheet from '~/components/ui/AppSheet.vue'
 import { useAction } from '~/composables/useAction'
 import { isMovingFile, openFile, openMoving, openSaved, openSource, uploadCut } from '~/composables/useImageUpload'
 import { cn } from '~/lib/cn'
+import { t } from '~/lib/i18n'
 
 const props = defineProps<{ field: PictureField; label: string; saved: string | null; class?: string }>()
 // undefined: the saved picture stays. null: the person has taken it off.
@@ -70,7 +71,7 @@ async function pick(event: Event): Promise<void> {
    <div>
       <button
          type="button"
-         :aria-label="`${shown ? 'Изменить область' : 'Загрузить'}: ${label}`"
+         :aria-label="t(shown ? 'picture.crop' : 'picture.upload', { what: label })"
          :disabled="isOpening"
          :class="cn('group relative grid place-items-center overflow-hidden bg-surface text-muted', props.class)"
          @click="shown ? open() : chooser?.click()"
@@ -92,12 +93,12 @@ async function pick(event: Event): Promise<void> {
       </button>
       <input ref="chooser" type="file" accept="image/*,video/*" class="hidden" :aria-label="label" @change="pick" />
       <div class="mt-1 -mr-1.5 flex min-h-8 items-center text-sm text-muted">
-         <span class="mr-auto" aria-live="polite">{{ isPreparing ? 'Обрабатываем…' : label }}</span>
+         <span class="mr-auto" aria-live="polite">{{ isPreparing ? t('picture.preparing') : label }}</span>
          <template v-if="shown && !isPreparing">
-            <AppIconButton :label="`Заменить: ${label}`" class="size-8" @click="chooser?.click()"
+            <AppIconButton :label="t('picture.replace', { what: label })" class="size-8" @click="chooser?.click()"
                ><IconPhotoPlus class="size-4.5"
             /></AppIconButton>
-            <AppIconButton :label="`Убрать: ${label}`" class="size-8" @click="change = null"
+            <AppIconButton :label="t('common.removeNamed', { name: label })" class="size-8" @click="change = null"
                ><IconTrash class="size-4.5"
             /></AppIconButton>
          </template>

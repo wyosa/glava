@@ -40,6 +40,12 @@ export function linkAt(links: Link[], { fileId, ms }: VoicePlace): Link | undefi
    return next === -1 ? undefined : (links[next - 1] ?? links[next])
 }
 
+// isInside tells whether the text has what sounds at a moment. The second volume does not have what is read from the first.
+export function isInside(links: Link[], { fileId, ms }: VoicePlace): boolean {
+   const last = links.findLastIndex((link) => link.fileId === fileId && link.ms <= ms)
+   return last === -1 ? links.findIndex((link) => link.fileId === fileId) > 0 : last < links.length - 1
+}
+
 // voiceAt finds the phrase to listen from: the one that sounds at the place, or the next one at the beginning of a chapter,
 // where the last one is still of the chapter before. It answers with nothing when the recording ends before the place, as
 // the first part of a book does.

@@ -9,19 +9,20 @@ import { usePlayer } from '~/composables/usePlayer'
 import { deviceId } from '~/lib/ownDevice'
 import { trackAt } from '~/lib/timeline'
 
-export function useLinks(book: MaybeRefOrGetter<Book | undefined>) {
+export function useLinks(book: MaybeRefOrGetter<Book | undefined>, textId: MaybeRefOrGetter<string | undefined>) {
    return useQuery(() => {
       const { id = '', files = [] } = toValue(book) ?? {}
-      const isPair = files.some(({ type }) => type === 'audio') && files.some(({ type }) => type === 'epub')
-      return { ...linksQuery(id), enabled: isPair }
+      const text = toValue(textId) ?? ''
+      const isPair = text !== '' && files.some(({ type }) => type === 'audio')
+      return { ...linksQuery(id, text), enabled: isPair }
    })
 }
 
 // useVoice tells which phrase of the text sounds, on this device or on another one of the person.
-export function useVoice(book: MaybeRefOrGetter<Book | undefined>) {
+export function useVoice(book: MaybeRefOrGetter<Book | undefined>, textId: MaybeRefOrGetter<string | undefined>) {
    const player = usePlayer()
    const devices = useDevices()
-   const { data: links } = useLinks(book)
+   const { data: links } = useLinks(book, textId)
 
    const phrase = computed((): LetterSpan | undefined => {
       const track = trackAt(player.tracks, player.position)

@@ -3,6 +3,7 @@ import type { BookPages } from '~/lib/bookPages'
 import { useElementSize } from '@vueuse/core'
 import AppSlider from '~/components/ui/AppSlider.vue'
 import { chapterAt, pageText, placeText, screensOf } from '~/lib/bookPages'
+import { t } from '~/lib/i18n'
 
 // The place may be between two screens while the text is being scrolled.
 const { pages, screen } = defineProps<{ pages: BookPages; screen: number }>()
@@ -23,7 +24,7 @@ const marks = computed(() => {
 
 function hint(at: number): string {
    const title = chapterAt(pages, at)?.title
-   const page = pages.isExact ? `Страница ${pageText(pages, at)}` : ''
+   const page = pages.isExact ? t('reader.page', { page: pageText(pages, at) }) : ''
    return [title, page].filter(Boolean).join('\n')
 }
 </script>
@@ -37,7 +38,7 @@ function hint(at: number): string {
          :marks="marks"
          :hint="hint"
          :text="placeText(pages, Math.round(screen))"
-         label="Место в книге"
+         :label="t('reader.place')"
          quiet
          @move="$emit('move', $event)"
          @commit="$emit('commit', $event)"

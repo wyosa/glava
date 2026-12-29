@@ -1,3 +1,4 @@
+import type { Reason } from '../shared/refusals'
 import { describe, expect, test } from 'bun:test'
 import { readdirSync } from 'node:fs'
 import { isInSection, sectionsFor } from '../app/lib/navigation'
@@ -14,7 +15,7 @@ const person = async (address: string) => {
 describe('the rules of a handle', () => {
    test('letters, digits and single hyphens pass', () => {
       for (const handle of ['anna', 'bob', 'ivan-petrov', 'r2d2', 'a-1-b', 'mylene', 'administrators-son', 'a'.repeat(30)]) {
-         expect([handle, handleProblem(handle)]).toEqual([handle, ''])
+         expect([handle, handleProblem(handle)]).toEqual([handle, undefined])
       }
       expect(toHandle('  Anna ')).toBe('anna')
    })
@@ -23,7 +24,7 @@ describe('the rules of a handle', () => {
       const wrong = ['', 'ab', 'a'.repeat(31), '1anna', '-anna', 'anna-', 'an--na', 'an_na', 'an.na', 'an na', 'an/na', '../api']
       const tricky = ['анна', 'аnna', 'anna\n', 'anna\0', 'an%2Fna', 'anna?x', 'anna#x', '<b>x</b>', 'sw.js', '_nuxt', 'ännä']
       for (const handle of [...wrong, ...tricky]) {
-         expect([handle, handleProblem(handle)]).not.toEqual([handle, ''])
+         expect([handle, handleProblem(handle)]).not.toEqual([handle, undefined])
       }
    })
 
@@ -31,7 +32,7 @@ describe('the rules of a handle', () => {
       const names = ['app/pages', 'public'].flatMap((folder) => readdirSync(folder)).map((name) => name.replace(/\.vue$/, ''))
       expect(names).toContain('settings')
       for (const name of [...names, 'api']) {
-         expect([name, handleProblem(name)]).not.toEqual([name, ''])
+         expect([name, handleProblem(name)]).not.toEqual([name, undefined])
       }
    })
 })
@@ -75,7 +76,7 @@ describe('the link of a person', () => {
       for (const handle of ['admin', 'API', 'settings', 'глеб', '../my', 'a', '', 'x'.repeat(100)]) {
          const refused = await save(cookie, handle)
          expect([handle, refused.status]).toEqual([handle, 400])
-         expect(((await refused.json()) as { message: string }).message).not.toBe('')
+         expect(((await refused.json()) as Reason).code).toStartWith('handle')
       }
       expect(await person(id)).toMatchObject({ name: 'Глеб', handle: null })
    })
@@ -110,11 +111,11 @@ describe('the menu', () => {
          .map(({ label }) => label)
 
    test('marks the section of the address and not of a similar one', () => {
-      expect(active('/')).toEqual(['Главная'])
-      expect(active('/my')).toEqual(['Библиотека'])
-      expect(active('/admin/books/1')).toEqual(['Админка'])
+      expect(active('/')).toEqual(['nav.home'])
+      expect(active('/my')).toEqual(['nav.library'])
+      expect(active('/admin/books/1')).toEqual(['nav.admin'])
       for (const path of ['/mylene', '/people/Id_1', '/settings']) {
-         expect(active(path)).toEqual(['Профиль'])
+         expect(active(path)).toEqual(['nav.profile'])
       }
       for (const path of ['/myron', '/administrators-son', '/people/other']) {
          expect(active(path)).toEqual([])
@@ -122,6 +123,6 @@ describe('the menu', () => {
    })
 
    test('shows the admin part only to those who work there', () => {
-      expect(sectionsFor({ id: '1', role: 'user' }).map(({ label }) => label)).toEqual(['Главная', 'Библиотека', 'Профиль'])
+      expect(sectionsFor({ id: '1', role: 'user' }).map(({ label }) => label)).toEqual(['nav.home', 'nav.library', 'nav.profile'])
    })
 })

@@ -6,6 +6,7 @@ import { shapes, wholeCrop } from '#shared/crop'
 import { isMoving, MAX_MOVING, stillOf } from '#shared/pictures'
 import { api } from '~/lib/api'
 import { isAnimated } from '~/lib/gif'
+import { t } from '~/lib/i18n'
 import { cutImage, loadImage, PictureError, shrinkImage } from '~/lib/image'
 
 // The longest side of a whole picture: the canvas of an iPhone holds no more than 4096 × 4096.
@@ -36,7 +37,7 @@ export const isMovingFile = async (file: Blob): Promise<boolean> =>
 
 export async function openMoving(file: Blob): Promise<OpenPicture> {
    if (file.size > MAX_MOVING) {
-      throw new PictureError('Файл больше 100 МБ. Обрежьте его и попробуйте ещё раз')
+      throw new PictureError(t('picture.tooBig'))
    }
    const { path } = await parseResponse(api.moving.$post({}, { init: { body: file } }))
    return openSource({ source: path, crop: wholeCrop })

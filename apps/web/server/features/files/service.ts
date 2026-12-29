@@ -1,22 +1,24 @@
 import type { FileType } from '../../../shared/books'
+import type { Reason } from '../../../shared/refusals'
 import { renameSync } from 'node:fs'
 import { readEpub } from '../../core/epub'
 import { newId } from '../../core/id'
 import { bookPath, removeBookFile, removeUpload } from './disk'
 import { deleteFileRow, insertFile, listFiles, setFileOrder } from './store'
 
-export { hasBook, listFiles } from './store'
+export { firstText, hasBook, listFiles } from './store'
 
 const byName = new Intl.Collator('ru', { numeric: true })
 
 // refuseUpload is a refusal in the form of the upload protocol: the browser shows it and does not send the file again.
-export const refuseUpload = (text: string) => Object.assign(new Error(text), { status_code: 400, body: text })
+export const refuseUpload = (code: Reason['code']) =>
+   Object.assign(new Error(code), { status_code: 400, body: JSON.stringify({ code } satisfies Reason) })
 
 async function readDuration(path: string): Promise<number> {
    const seconds = await Bun.$`ffprobe -v error -show_entries format=duration -of csv=p=0 ${path}`.text().catch(() => '')
    const duration = Math.round(Number.parseFloat(seconds) * 1000)
    if (!(duration > 0)) {
-      throw refuseUpload('Этот файл не открывается. Возможно, он повреждён')
+      throw refuseUpload('fileDamaged')
    }
    return duration
 }
@@ -36,7 +38,7 @@ export async function addFile(upload: {
 }): Promise<void> {
    const { bookId, type, name, size } = upload
    // When the answer to the last part is lost, the browser sends the whole file once more.
-   if (type === 'audio' && listFiles(bookId, type).some((file) => file.name === name && file.size === size)) {
+   if (listFiles(bookId, type).some((file) => file.name === name && file.size === size)) {
       removeUpload(upload.path)
       return
    }
@@ -47,12 +49,6 @@ export async function addFile(upload: {
    try {
       const durationMs = type === 'audio' ? await readDuration(bookPath(path)) : 0
       const pages = type === 'epub' ? await countPages(bookPath(path)) : null
-      // A book has one text: a new EPUB takes the place of the old one.
-      if (type === 'epub') {
-         listFiles(bookId, 'epub').forEach((old) => {
-            deleteFile(old)
-         })
-      }
       insertFile({ id, bookId, type, path, name, size, durationMs, pages })
    } catch (error) {
       removeBookFile(path)

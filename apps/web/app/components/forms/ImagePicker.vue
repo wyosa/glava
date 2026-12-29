@@ -3,6 +3,7 @@ import { IconLoader2, IconPhotoPlus, IconTrash } from '@tabler/icons-vue'
 import { useAction } from '~/composables/useAction'
 import { uploadImage } from '~/composables/useImageUpload'
 import { cn } from '~/lib/cn'
+import { t } from '~/lib/i18n'
 
 const props = defineProps<{ label: string; maxSide: number; class?: string }>()
 const image = defineModel<string | null | undefined>({ required: true })
@@ -48,7 +49,7 @@ async function pick(event: Event): Promise<void> {
             v-if="image"
             type="button"
             class="grid size-7 place-items-center"
-            :aria-label="`Убрать: ${label}`"
+            :aria-label="t('common.removeNamed', { name: label })"
             @click="image = null"
          >
             <IconTrash class="size-4.5" />

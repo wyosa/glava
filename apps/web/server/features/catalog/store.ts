@@ -4,7 +4,7 @@ import { asc, count, eq, sql } from 'drizzle-orm'
 import { plain } from '../../../shared/books'
 import { db } from '../../core/db'
 import { newId } from '../../core/id'
-import { authors, bookAuthors, bookGenres, books, chapters, files, genres, progress, ratings, series } from '../../core/schema'
+import { authors, bookAuthors, bookGenres, books, chapters, files, genres, ratings, series } from '../../core/schema'
 
 interface BookInput {
    title: string
@@ -50,7 +50,15 @@ export function listBookGenres(bookId: string) {
 
 export function listBookFiles(bookId: string) {
    return db
-      .select({ id: files.id, type: files.type, name: files.name, size: files.size, durationMs: files.durationMs })
+      .select({
+         id: files.id,
+         type: files.type,
+         name: files.name,
+         title: files.title,
+         size: files.size,
+         pages: files.pages,
+         durationMs: files.durationMs,
+      })
       .from(files)
       .where(eq(files.bookId, bookId))
       .orderBy(files.position)
@@ -65,23 +73,6 @@ export function listPublishedChapters(bookId: string) {
       .where(sql`${files.bookId} = ${bookId} and not ${chapters.isDraft}`)
       .orderBy(files.position, chapters.startMs)
       .all()
-}
-
-export function findOwnProgress(userId: string, bookId: string) {
-   return db
-      .select({
-         status: progress.status,
-         textCfi: progress.textCfi,
-         textSection: progress.textSection,
-         textAt: progress.textAt,
-         audioFileId: progress.audioFileId,
-         audioMs: progress.audioMs,
-         percent: progress.percent,
-         updatedAt: progress.updatedAt,
-      })
-      .from(progress)
-      .where(sql`${progress.userId} = ${userId} and ${progress.bookId} = ${bookId}`)
-      .get()
 }
 
 export function countRatings(bookId: string): number {

@@ -24,6 +24,15 @@ export function insertFile(file: typeof files.$inferInsert): void {
    db.insert(files).values(file).run()
 }
 
+// firstText is the text an older version of the app means: it knows of one in a book and does not name it.
+export function firstText(bookId: string): string | undefined {
+   return listFiles(bookId, 'epub')[0]?.id
+}
+
+export function setFileTitle(id: string, title: string | null): void {
+   db.update(files).set({ title }).where(eq(files.id, id)).run()
+}
+
 export function deleteFileRow(id: string): void {
    db.delete(files).where(eq(files.id, id)).run()
 }

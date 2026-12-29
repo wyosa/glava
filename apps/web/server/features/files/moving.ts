@@ -29,7 +29,6 @@ const shrink = (() => {
    const scale = `min(1,${SOURCE_SIDE}/max(iw*sar,ih))`
    return `scale=w='ceil(iw*sar*${scale}/2)*2':h='ceil(ih*${scale}/2)*2',setsar=1`
 })()
-const UNREADABLE = 'Этот файл не открывается. Попробуйте GIF, MP4, MOV или WebM'
 
 // Left to itself, ffmpeg takes every core and a gigabyte of memory for a video of a phone. With two threads it takes a third
 // of that and is hardly slower.
@@ -43,10 +42,10 @@ async function ffmpeg(...options: string[]): Promise<void> {
    const run = Bun.spawn(['ffmpeg', ...common, ...options], { stdout: 'ignore', ...limits })
    const code = await run.exited
    if (run.signalCode !== null) {
-      throw refusal(503, 'Сервер не справился с этим файлом. Попробуйте покороче или поменьше')
+      throw refusal(503, 'movingTooHard')
    }
    if (code !== 0) {
-      throw refusal(400, UNREADABLE)
+      throw refusal(400, 'movingUnreadable')
    }
 }
 
@@ -92,7 +91,7 @@ async function look(input: string[]): Promise<Look> {
    const { streams = [] } = (await new Response(run.stdout).json().catch(() => ({}))) as { streams?: Look[] }
    const [stream] = streams
    if (stream === undefined) {
-      throw refusal(400, UNREADABLE)
+      throw refusal(400, 'movingUnreadable')
    }
    return stream
 }
@@ -115,7 +114,7 @@ async function formatOf(path: string): Promise<string | undefined> {
 export async function takeMoving(path: string): Promise<string> {
    const format = await formatOf(path)
    if (format === undefined) {
-      throw refusal(400, UNREADABLE)
+      throw refusal(400, 'movingUnreadable')
    }
    const input = ['-f', format, '-i', path]
    const { color_transfer: transfer } = await look(input)

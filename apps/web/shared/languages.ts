@@ -1,13 +1,3 @@
-export const LANGUAGES = {
-   ru: 'Русский',
-   en: 'Английский',
-   uk: 'Украинский',
-   de: 'Немецкий',
-   fr: 'Французский',
-   es: 'Испанский',
-   it: 'Итальянский',
-   pl: 'Польский',
-} as const
-
-export type Language = keyof typeof LANGUAGES
-export const LANGUAGE_CODES = Object.keys(LANGUAGES) as Language[]
+// The languages a book may be in. The names of them are in app/locales.
+export const LANGUAGE_CODES = ['ru', 'en', 'uk', 'de', 'fr', 'es', 'it', 'pl'] as const
+export type Language = (typeof LANGUAGE_CODES)[number]

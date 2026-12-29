@@ -1,5 +1,7 @@
 import { Upload } from 'tus-js-client'
 import { useRefreshBooks } from '~/composables/useBooks'
+import { uploadRefusal } from '~/lib/errors'
+import { t } from '~/lib/i18n'
 
 const CHUNK = 16 * 1024 * 1024
 
@@ -52,9 +54,7 @@ export const useUploads = defineStore('uploads', () => {
             onError: (error) => {
                const refused = 'originalResponse' in error && error.originalResponse?.getStatus() === 400
                change(key, {
-                  error: refused
-                     ? (error.originalResponse?.getBody() ?? '')
-                     : 'Загрузка прервалась. Повторите, она продолжится с этого места',
+                  error: refused ? uploadRefusal(error.originalResponse?.getBody() ?? '') : t('errors.uploadInterrupted'),
                })
                resolve()
             },

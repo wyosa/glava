@@ -7,6 +7,7 @@ import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { useAccounts } from '~/composables/useProfile'
 import { providersQuery } from '~/composables/useSession'
+import { t } from '~/lib/i18n'
 import { providerIcons, providerNames } from '~/lib/providers'
 
 const { data: providers, error: providersError, refetch: refetchProviders } = useQuery(providersQuery)
@@ -22,8 +23,8 @@ const reload = async () => Promise.all([refetchProviders(), refetchAccounts()])
 
 <template>
    <section>
-      <h2 class="text-xl font-bold">Способы входа</h2>
-      <p class="mt-1 text-muted">Подключите ещё один, чтобы не потерять доступ к аккаунту</p>
+      <h2 class="text-xl font-bold">{{ t('profile.methods') }}</h2>
+      <p class="mt-1 text-muted">{{ t('profile.methodsHint') }}</p>
       <AppRefusal :text="error" class="mt-4" />
       <AppLoading v-if="!accounts || !providers" :error="accountsError ?? providersError" class="py-10" @retry="reload" />
       <ul v-else class="mt-4 divide-y divide-line rounded-2xl border border-line">
@@ -31,9 +32,11 @@ const reload = async () => Promise.all([refetchProviders(), refetchAccounts()])
             <component :is="providerIcons[provider]" class="size-6" />
             <span class="mr-auto font-medium">{{ providerNames[provider] }}</span>
             <!-- The last way in stays: without it nobody could sign in again. -->
-            <span v-if="accountOf(provider) && accounts.length === 1" class="px-3 text-sm text-muted">Подключён</span>
+            <span v-if="accountOf(provider) && accounts.length === 1" class="px-3 text-sm text-muted">{{
+               t('profile.connected')
+            }}</span>
             <AppButton v-else :variant="accountOf(provider) ? 'plain' : 'soft'" @click="change(provider)">
-               {{ accountOf(provider) ? 'Отключить' : 'Подключить' }}
+               {{ accountOf(provider) ? t('profile.disconnect') : t('profile.connect') }}
             </AppButton>
          </li>
       </ul>

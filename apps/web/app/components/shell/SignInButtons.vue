@@ -5,6 +5,7 @@ import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { providersQuery, signIn } from '~/composables/useSession'
+import { t } from '~/lib/i18n'
 import { providerIcons, providerNames } from '~/lib/providers'
 
 const { invite } = defineProps<{ invite?: string }>()
@@ -28,6 +29,6 @@ const { busy, error, run } = useAction(signIn)
          <component :is="providerIcons[provider]" />
          {{ providerNames[provider] }}
       </AppButton>
-      <AppRefusal :text="providers.length === 0 ? 'На сервере не настроен ни один способ входа' : error" />
+      <AppRefusal :text="providers.length === 0 ? t('entry.noProviders') : error" />
    </div>
 </template>

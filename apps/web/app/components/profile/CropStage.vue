@@ -5,6 +5,7 @@ import { useElementSize } from '@vueuse/core'
 import { matrixOf } from '#shared/crop'
 import AppPicture from '~/components/ui/AppPicture.vue'
 import { moveCrop, zoomCrop } from '~/lib/crop'
+import { t } from '~/lib/i18n'
 
 // The picture under a frame that stands still: a finger or a mouse drags the picture, two fingers or a wheel zoom it.
 const { src, space, strip, isLevelling } = defineProps<{
@@ -97,7 +98,7 @@ function pressKey(event: KeyboardEvent): void {
       ref="stage"
       role="group"
       tabindex="0"
-      aria-label="Область картинки. Стрелки двигают её, плюс и минус меняют масштаб"
+      :aria-label="t('picture.area')"
       class="relative cursor-grab touch-none overflow-hidden rounded-2xl bg-ink select-none focus-visible:-outline-offset-2 active:cursor-grabbing"
       @pointerdown="press"
       @pointermove="drag"

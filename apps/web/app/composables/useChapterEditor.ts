@@ -4,6 +4,7 @@ import { useIntervalFn } from '@vueuse/core'
 import { parseResponse } from 'hono/client'
 import { useRefreshBooks } from '~/composables/useBooks'
 import { api } from '~/lib/api'
+import { t } from '~/lib/i18n'
 import { inBook, trackAt, tracksOf } from '~/lib/timeline'
 
 const ASK_EVERY = 3000
@@ -65,7 +66,11 @@ export function useChapterEditor(book: Book) {
 
    function add(time: number): void {
       lastKey += 1
-      chapters.value.push({ key: lastKey, title: `Глава ${chapters.value.length + 1}`, time: Math.round(time) })
+      chapters.value.push({
+         key: lastKey,
+         title: t('chapters.numbered', { n: chapters.value.length + 1 }),
+         time: Math.round(time),
+      })
       isChanged.value = true
    }
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { IconSearch, IconX } from '@tabler/icons-vue'
 import { cn } from '~/lib/cn'
+import { t } from '~/lib/i18n'
 
 // A field that narrows what stands beside it while the person types.
 const props = defineProps<{ label: string; autofocus?: boolean; class?: string }>()
@@ -32,7 +33,7 @@ const value = defineModel<string>({ required: true })
          v-if="value"
          type="button"
          class="grid size-9 shrink-0 place-items-center text-muted"
-         aria-label="Очистить"
+         :aria-label="t('common.clear')"
          @click="value = ''"
       >
          <IconX class="size-5" />

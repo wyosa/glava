@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { db } from '../../core/db'
 import { newId } from '../../core/id'
-import { authors, bookAuthors, books, chapters, files, jobs, phrases } from '../../core/schema'
+import { authors, bookAuthors, books, chapters, files, jobs, phrasePlaces, phrases } from '../../core/schema'
 
 export interface Chapter {
    fileId: string
@@ -115,64 +115,62 @@ export function listPhrases(bookId: string) {
 }
 
 const epub = alias(files, 'epub')
-const ofText = (bookId?: string) =>
-   and(eq(epub.bookId, files.bookId), eq(epub.type, 'epub'), bookId === undefined ? undefined : eq(epub.bookId, bookId))
+const isLinked = sql`exists (
+   select 1 from ${phrasePlaces} where ${phrasePlaces.textId} = ${epub.id} and ${phrasePlaces.fileId} = ${files.id})`
 
-// findUnlinked finds a book with a transcript whose phrases have not been looked for in its text. While a job is at it, the
-// transcript is not complete.
-export function findUnlinked(): string | undefined {
+// findUnlinked finds a text of a book with a transcript whose phrases have not been looked for in it. While a job is at the
+// book, the transcript is not complete.
+export function findUnlinked(): { bookId: string; textId: string } | undefined {
    return db
-      .select({ bookId: files.bookId })
+      .select({ bookId: files.bookId, textId: epub.id })
       .from(files)
-      .innerJoin(epub, ofText())
+      .innerJoin(epub, and(eq(epub.bookId, files.bookId), eq(epub.type, 'epub')))
       .where(
-         sql`${files.type} = 'audio' and ${files.linkedTo} is not ${epub.id}
+         sql`${files.type} = 'audio' and not ${isLinked}
             and exists (select 1 from ${phrases} where ${phrases.fileId} = ${files.id})
             and not exists (select 1 from ${jobs} where ${jobs.bookId} = ${files.bookId} and ${jobs.status} <> 'done')`,
       )
       .limit(1)
-      .get()?.bookId
+      .get()
 }
 
-export function saveLinks(bookId: string, epubId: string, places: { fileId: string; n: number; place?: Placed }[]): void {
+export function saveLinks(textId: string, places: { fileId: string; n: number; place?: Placed }[]): void {
    db.transaction((tx) => {
+      tx.delete(phrasePlaces).where(eq(phrasePlaces.textId, textId)).run()
       for (const { fileId, n, place } of places) {
-         tx.update(phrases)
-            .set({ textSection: place?.section ?? null, textAt: place?.at ?? null, textPercent: place?.percent ?? null })
-            .where(and(eq(phrases.fileId, fileId), eq(phrases.n, n)))
+         tx.insert(phrasePlaces)
+            .values({ textId, fileId, n, ...place })
             .run()
       }
-      tx.update(files)
-         .set({ linkedTo: epubId })
-         .where(and(eq(files.bookId, bookId), eq(files.type, 'audio')))
-         .run()
    })
 }
 
-// findLinkMark names the files the links of a book are of. It is empty when there are none.
-export function findLinkMark(bookId: string): string {
+// findLinkMark names the recordings that are linked to a text. It is empty when there are none.
+export function findLinkMark(textId: string): string {
    return db
-      .select({ audio: files.id, text: epub.id })
+      .select({ id: files.id })
       .from(files)
-      .innerJoin(epub, and(ofText(bookId), eq(epub.id, files.linkedTo)))
+      .innerJoin(epub, and(eq(epub.id, textId), eq(epub.bookId, files.bookId)))
+      .where(isLinked)
       .orderBy(files.position)
       .all()
-      .map(({ audio, text }) => `${audio} ${text}`)
+      .map(({ id }) => id)
       .join()
 }
 
-export function listLinks(bookId: string): Link[] {
+export function listLinks(textId: string): Link[] {
    return db
       .select({
          fileId: phrases.fileId,
          ms: phrases.startMs,
-         section: sql<number>`${phrases.textSection}`,
-         at: sql<number>`${phrases.textAt}`,
-         percent: sql<number>`${phrases.textPercent}`,
+         section: sql<number>`${phrasePlaces.section}`,
+         at: sql<number>`${phrasePlaces.at}`,
+         percent: sql<number>`${phrasePlaces.percent}`,
       })
-      .from(phrases)
+      .from(phrasePlaces)
+      .innerJoin(phrases, and(eq(phrases.fileId, phrasePlaces.fileId), eq(phrases.n, phrasePlaces.n)))
       .innerJoin(files, eq(files.id, phrases.fileId))
-      .where(and(eq(files.bookId, bookId), isNotNull(phrases.textSection)))
+      .where(and(eq(phrasePlaces.textId, textId), isNotNull(phrasePlaces.section)))
       .orderBy(files.position, phrases.n)
       .all()
 }

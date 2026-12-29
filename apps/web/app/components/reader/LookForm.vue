@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReaderLook, Theme } from '~/lib/readerLook'
+import type { ReaderLook } from '~/lib/readerLook'
 import {
    IconArrowAutofitWidth,
    IconBoxMargin,
@@ -15,6 +15,7 @@ import AppSlider from '~/components/ui/AppSlider.vue'
 import AppSwitch from '~/components/ui/AppSwitch.vue'
 import { allFaces, fonts } from '~/lib/epubStyle'
 import { decimal } from '~/lib/format'
+import { t } from '~/lib/i18n'
 import { defaultLook, FONTS, isDefault, isPhone, narrowestShare, shareOf, themeColors, THEMES } from '~/lib/readerLook'
 
 const STEP = 10
@@ -29,12 +30,8 @@ const size = computed(() => ({ width: width.value, height: height.value }))
 // Every font is named in its own letters. The browser fetches only the files it draws with.
 useStyleTag(allFaces())
 
-const themeNames: Record<Theme, string> = { light: 'Белая', sepia: 'Сепия', gray: 'Серая', dark: 'Чёрная' }
 const fontOptions = FONTS.map((value) => ({ value, label: fonts[value].name }))
-const flows = [
-   { value: 'paginated', label: 'Страницы' },
-   { value: 'scrolled', label: 'Прокрутка' },
-] as const
+const FLOWS = ['paginated', 'scrolled'] as const
 const choice = 'h-11 flex-1 rounded-xl border-2 text-sm font-medium transition'
 const row = 'grid grid-cols-[1.5rem_1fr_2.5rem] items-center gap-3 text-sm tabular-nums'
 const stepButton = 'grid h-11 w-12 touch-manipulation place-items-center disabled:opacity-40'
@@ -55,7 +52,7 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
             :min="30"
             :max="100"
             :step="5"
-            label="Яркость"
+            :label="t('look.brightness')"
             :text="`${look.brightness}%`"
             @move="change({ brightness: $event })"
          />
@@ -72,7 +69,7 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
             :aria-pressed="look.theme === theme"
             @click="change({ theme })"
          >
-            {{ themeNames[theme] }}
+            {{ t(`look.themes.${theme}`) }}
          </button>
       </div>
 
@@ -80,7 +77,7 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
          <div class="text-lg" :style="{ fontFamily: fonts[look.font].family }">
             <AppSelect
                :model-value="look.font"
-               label="Шрифт"
+               :label="t('look.font')"
                align="start"
                :options="fontOptions"
                @update:model-value="change({ font: $event })"
@@ -94,21 +91,27 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
             <button
                type="button"
                :class="stepButton"
-               aria-label="Мельче"
+               :aria-label="t('look.smaller')"
                :disabled="look.size <= SMALLEST"
                @click="resize(-STEP)"
             >
                <IconMinus class="size-5" />
             </button>
             <span class="w-12 text-center text-sm tabular-nums">{{ look.size }}%</span>
-            <button type="button" :class="stepButton" aria-label="Крупнее" :disabled="look.size >= LARGEST" @click="resize(STEP)">
+            <button
+               type="button"
+               :class="stepButton"
+               :aria-label="t('look.larger')"
+               :disabled="look.size >= LARGEST"
+               @click="resize(STEP)"
+            >
                <IconPlus class="size-5" />
             </button>
          </div>
       </div>
 
       <div class="space-y-1 rounded-2xl bg-surface px-4 py-3">
-         <p class="text-xs text-muted">Высота строк</p>
+         <p class="text-xs text-muted">{{ t('look.lineHeight') }}</p>
          <div :class="row">
             <IconLineHeight />
             <AppSlider
@@ -116,22 +119,28 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
                :min="1.1"
                :max="2.2"
                :step="0.1"
-               label="Высота строк"
+               :label="t('look.lineHeight')"
                :text="decimal(look.lineHeight)"
                @move="change({ lineHeight: $event })"
             />
             <span class="text-right">{{ decimal(look.lineHeight) }}</span>
          </div>
          <template v-if="isPhone(size)">
-            <p class="pt-1 text-xs text-muted">Отступы от краёв</p>
+            <p class="pt-1 text-xs text-muted">{{ t('look.margins') }}</p>
             <div :class="row">
                <IconBoxMargin />
-               <AppSlider :value="look.margin" :max="80" :step="4" label="Отступы от краёв" @move="change({ margin: $event })" />
+               <AppSlider
+                  :value="look.margin"
+                  :max="80"
+                  :step="4"
+                  :label="t('look.margins')"
+                  @move="change({ margin: $event })"
+               />
                <span class="text-right">{{ look.margin }}</span>
             </div>
          </template>
          <template v-else>
-            <p class="pt-1 text-xs text-muted">Ширина страницы</p>
+            <p class="pt-1 text-xs text-muted">{{ t('look.width') }}</p>
             <div :class="row">
                <IconArrowAutofitWidth />
                <AppSlider
@@ -139,7 +148,7 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
                   :min="narrowestShare(size.width)"
                   :max="100"
                   :step="1"
-                  label="Ширина страницы"
+                  :label="t('look.width')"
                   :text="`${shareOf(look, size)}%`"
                   @move="setShare"
                />
@@ -150,26 +159,26 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
 
       <div class="flex gap-2">
          <button
-            v-for="flow in flows"
-            :key="flow.value"
+            v-for="flow in FLOWS"
+            :key="flow"
             type="button"
-            :class="[choice, look.flow === flow.value ? 'border-primary' : 'border-current/15']"
-            :aria-pressed="look.flow === flow.value"
-            @click="change({ flow: flow.value })"
+            :class="[choice, look.flow === flow ? 'border-primary' : 'border-current/15']"
+            :aria-pressed="look.flow === flow"
+            @click="change({ flow })"
          >
-            {{ flow.label }}
+            {{ t(`look.flows.${flow}`) }}
          </button>
       </div>
 
       <div>
          <AppSwitch
             :model-value="look.isJustified"
-            label="Выравнивание по ширине"
+            :label="t('look.justify')"
             @update:model-value="change({ isJustified: $event })"
          />
          <AppSwitch
             :model-value="look.isHyphenated"
-            label="Перенос слов"
+            :label="t('look.hyphenate')"
             @update:model-value="change({ isHyphenated: $event })"
          />
       </div>
@@ -180,7 +189,7 @@ const setShare = (share: number) => change({ width: { ...look.value.width, [look
          :disabled="isDefault(look)"
          @click="look = { ...defaultLook }"
       >
-         <IconRestore class="size-5" />Сбросить настройки
+         <IconRestore class="size-5" />{{ t('look.reset') }}
       </button>
    </div>
 </template>

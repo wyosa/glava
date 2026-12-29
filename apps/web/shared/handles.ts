@@ -1,3 +1,5 @@
+import type { Reason } from './refusals'
+
 // A handle is the address people make for their public page: glava.example.com/anna. It stands at the root, beside
 // the pages of the app, so every rule here keeps the two apart. The form and the server ask the same function.
 
@@ -27,13 +29,13 @@ const RESERVED = new Set(
 // People type capitals, and an address is read out loud without them.
 export const toHandle = (text: string): string => text.trim().toLowerCase()
 
-// handleProblem tells the person why a handle cannot be theirs; an empty answer means it can.
-export function handleProblem(handle: string): string {
+// handleProblem tells why a handle cannot be somebody's; undefined means it can.
+export function handleProblem(handle: string): Reason | undefined {
    if (handle.length < HANDLE_MIN || handle.length > HANDLE_MAX) {
-      return `В ссылке должно быть от ${HANDLE_MIN} до ${HANDLE_MAX} символов`
+      return { code: 'handleLength', values: { min: HANDLE_MIN, max: HANDLE_MAX } }
    }
    if (!SHAPE.test(handle)) {
-      return 'Подходят латинские буквы, цифры и одиночный дефис между ними. Первой идёт буква'
+      return { code: 'handleShape' }
    }
-   return RESERVED.has(handle) ? 'Эта ссылка нужна самому приложению. Выберите другую' : ''
+   return RESERVED.has(handle) ? { code: 'handleReserved' } : undefined
 }

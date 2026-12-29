@@ -4,6 +4,7 @@ import type { CardLike } from '~/lib/types'
 import { IconChevronRight } from '@tabler/icons-vue'
 import BookCard from '~/components/books/BookCard.vue'
 import { useColumns } from '~/composables/useColumns'
+import { t } from '~/lib/i18n'
 
 // One line of the books of an author or of a series. When they do not fit, its last place leads to all of them.
 const { books } = defineProps<{ books: CardLike[]; to: RouteLocationRaw; numbered?: boolean }>()
@@ -25,7 +26,7 @@ const shown = computed(() => books.slice(0, hasMore.value ? columns.value - 1 : 
          class="flex aspect-2/3 flex-col items-center justify-center gap-3 self-end rounded-xl bg-surface p-2 text-center text-sm font-semibold text-primary transition hover:bg-soft"
       >
          <span class="grid size-10 place-items-center rounded-full bg-white"><IconChevronRight class="size-5" /></span>
-         Показать ещё
+         {{ t('common.showMore') }}
       </NuxtLink>
    </div>
 </template>

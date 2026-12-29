@@ -77,14 +77,15 @@ export const auth = betterAuth({
    databaseHooks: {
       user: {
          create: {
-            // An account appears only by an invite: its code travels with the person through the provider.
+            // The code of the invite travels with the person through the provider and brings the role.
+            // Without one an account appears only where the registration is open, and only as a reader.
             before: async (user) => {
                const code = (await getOAuthState<{ invite?: unknown }>())?.invite
                const role = typeof code === 'string' ? spendInvite(code) : undefined
-               if (role === undefined) {
+               if (role === undefined && env.inviteOnly) {
                   throw new APIError('FORBIDDEN', { code: 'invite_required', message: 'An account needs an invite' })
                }
-               return { data: { ...user, role } }
+               return { data: { ...user, role: role ?? 'user' } }
             },
          },
       },

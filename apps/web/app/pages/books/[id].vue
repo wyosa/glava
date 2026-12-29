@@ -15,8 +15,8 @@ import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { useBook, useBookMarks } from '~/composables/useBooks'
-import { authorRoleNames } from '~/lib/people'
-import { numberInSeries } from '~/lib/series'
+import { decimal } from '~/lib/format'
+import { t } from '~/lib/i18n'
 import { bookTitle } from '~/lib/titles'
 
 const route = useRoute('books-id')
@@ -52,11 +52,11 @@ function back(): void {
       >
          <BookBackdrop :cover="book.cover" />
          <div class="relative flex justify-between md:hidden">
-            <AppIconButton label="Назад" class="size-11 bg-white/60 text-ink backdrop-blur" @click="back"
+            <AppIconButton :label="t('common.back')" class="size-11 bg-white/60 text-ink backdrop-blur" @click="back"
                ><IconChevronLeft
             /></AppIconButton>
             <AppIconButton
-               :label="isWanted ? 'Убрать из «Хочу прочитать»' : 'Хочу прочитать'"
+               :label="isWanted ? t('book.unwant') : t('statuses.want')"
                class="size-11 bg-white/60 text-ink backdrop-blur"
                @click="mark({ id: book.id, status: isWanted ? null : 'want' })"
             >
@@ -73,7 +73,7 @@ function back(): void {
             <h1 class="text-xl font-bold text-balance wrap-anywhere md:text-3xl">{{ book.title }}</h1>
             <div class="mt-2 space-y-2 md:mt-3 md:text-muted">
                <p v-for="person in book.authors" :key="person.id + person.role">
-                  <span :class="person.role === 'author' && 'max-md:sr-only'">{{ authorRoleNames[person.role] }}</span>
+                  <span :class="person.role === 'author' && 'max-md:sr-only'">{{ t(`authorRoles.${person.role}`) }}</span>
                   {{ ' ' }}
                   <NuxtLink
                      :to="{ name: 'authors-id', params: { id: person.id } }"
@@ -83,11 +83,13 @@ function back(): void {
                   </NuxtLink>
                </p>
                <p v-if="book.series">
-                  {{ book.seriesNumber === null ? 'Серия' : `${numberInSeries(book.seriesNumber)} в серии` }}
+                  {{
+                     book.seriesNumber === null ? t('words.series') : t('book.numberInSeries', { n: decimal(book.seriesNumber) })
+                  }}
                   <NuxtLink
                      :to="{ name: 'series-id', params: { id: book.series.id } }"
                      class="font-medium md:text-primary md:hover:underline"
-                     >«{{ book.series.name }}»</NuxtLink
+                     >{{ t('common.quoted', { text: book.series.name }) }}</NuxtLink
                   >
                </p>
             </div>
@@ -104,7 +106,7 @@ function back(): void {
             <BookAbout :book="book" class="mt-7" />
 
             <section v-if="book.genres.length > 0" class="mt-7">
-               <h2 class="text-lg font-bold">Жанры</h2>
+               <h2 class="text-lg font-bold">{{ t('words.genres') }}</h2>
                <p class="mt-2 flex flex-wrap gap-2">
                   <NuxtLink
                      v-for="genre in book.genres"
@@ -118,13 +120,13 @@ function back(): void {
             </section>
 
             <section v-if="hasAudio" class="mt-8 max-w-3xl">
-               <AppFolderTabs model-value="chapters" :tabs="[{ value: 'chapters', label: 'Главы' }]">
+               <AppFolderTabs model-value="chapters" :tabs="[{ value: 'chapters', label: t('words.chapters') }]">
                   <template #chapters><ChapterList :book="book" folded /></template>
                </AppFolderTabs>
             </section>
 
             <section v-if="book.series && book.inSeries.length > 1" class="mt-9">
-               <h2 class="mb-4 text-lg font-bold">Серия «{{ book.series.name }}»</h2>
+               <h2 class="mb-4 text-lg font-bold">{{ t('book.seriesNamed', { name: book.series.name }) }}</h2>
                <BookLine :books="book.inSeries" :to="{ name: 'series-id', params: { id: book.series.id } }" numbered />
             </section>
 
@@ -133,13 +135,13 @@ function back(): void {
                :key="person.id"
                class="mt-9"
             >
-               <h2 class="text-lg font-bold">Автор</h2>
+               <h2 class="text-lg font-bold">{{ t('words.author') }}</h2>
                <NuxtLink :to="{ name: 'authors-id', params: { id: person.id } }" class="mt-3 flex items-center gap-3">
                   <AppAvatar :name="person.name" :image="person.photo" class="size-12" />
                   <span class="font-semibold">{{ person.name }}</span>
                </NuxtLink>
                <template v-if="book.more.length > 0">
-                  <h2 class="mt-9 mb-4 text-lg font-bold">Другие книги автора</h2>
+                  <h2 class="mt-9 mb-4 text-lg font-bold">{{ t('book.moreByAuthor') }}</h2>
                   <BookLine :books="book.more" :to="{ name: 'index', query: { author: person.id } }" />
                </template>
             </section>

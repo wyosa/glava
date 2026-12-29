@@ -19,6 +19,9 @@ beforeAll(async () => {
          .values({ id: `${id}-1`, bookId: id, type: 'audio', path: id, name: id, size: 1, durationMs: HOUR })
          .run()
    }
+   for (const [position, id] of ['letter-first', 'letter-second'].entries()) {
+      db.insert(files).values({ id, bookId: 'letter', type: 'epub', path: id, name: id, size: 1, position }).run()
+   }
 })
 
 const bookOf = async (id: string) => (await (await send('GET', `/books/${id}`, { cookie })).json()) as Book
@@ -90,13 +93,15 @@ test('a timer that ran out in a pause does not stop the next start', async () =>
    await player.leave()
 })
 
-const readOnPhone = async (cfi: string, percent: number) =>
-   send('PUT', '/my/books/letter/text', { cookie, body: { cfi, percent, age: 0 } })
+const readOnPhone = async (cfi: string, percent: number, textId = 'letter-first') =>
+   send('PUT', '/my/books/letter/text', { cookie, body: { textId, cfi, percent, age: 0 } })
+const openReader = (textId: string, turned: string[] = []) =>
+   mount(() => useTextPosition('letter', textId, async (cfi) => Promise.resolve(turned.push(cfi))))
 
 test('an old answer from the cache does not turn the page back, and a new one does', async () => {
    await readOnPhone('yesterday', 0.1)
    const turned: string[] = []
-   const { value: reader, unmount } = mount(() => useTextPosition('letter', async (cfi) => Promise.resolve(turned.push(cfi))))
+   const { value: reader, unmount } = openReader('letter-first', turned)
    const pages = useUntoldPages()
    await Bun.sleep(80)
    expect(reader.start.value).toBe('yesterday')
@@ -110,7 +115,7 @@ test('an old answer from the cache does not turn the page back, and a new one do
    wake()
    await Bun.sleep(80)
    expect(turned).toEqual([])
-   expect(pages.pages.letter?.cfi).toBe('in the tunnel')
+   expect(pages.lastOf('letter')?.cfi).toBe('in the tunnel')
 
    network.isOn = true
    await pages.send('letter')
@@ -118,13 +123,46 @@ test('an old answer from the cache does not turn the page back, and a new one do
    useDevices().refreshBooks()
    await Bun.sleep(80)
    expect(turned).toEqual(['on the phone'])
+
+   // Another text has pages of its own.
+   await readOnPhone('in the second', 0.1, 'letter-second')
+   useDevices().refreshBooks()
+   await Bun.sleep(80)
+   expect(turned).toEqual(['on the phone'])
    unmount()
+})
+
+test('two texts read without a network keep a page each', async () => {
+   const pages = useUntoldPages()
+   const first = openReader('letter-first')
+   await Bun.sleep(80)
+   expect(first.value.start.value).toBe('on the phone')
+   network.isOn = false
+   first.value.save('on the phone, as it fits', 0.5)
+   first.value.save('first in the tunnel', 0.6)
+   first.unmount()
+   const second = openReader('letter-second')
+   await Bun.sleep(80)
+   second.value.save('in the second, as it fits', 0.1)
+   second.value.save('second in the tunnel', 0.2)
+   second.unmount()
+   const again = openReader('letter-first')
+   await Bun.sleep(80)
+   expect(again.value.start.value).toBe('first in the tunnel')
+   again.unmount()
+
+   network.isOn = true
+   await pages.sendAll()
+   const { progress } = await bookOf('letter')
+   expect(progress).toMatchObject({ lastTextId: 'letter-second', percent: 0.2 })
+   expect(progress?.texts.map(({ cfi }) => cfi)).toEqual(['first in the tunnel', 'second in the tunnel'])
+   expect(pages.pages).toEqual({})
 })
 
 test('a page waits until the server takes it, and is let go when the book is gone', async () => {
    const pages = useUntoldPages()
-   const page = { cfi: 'page', percent: 0.3, at: Date.now() }
-   pages.keep('gone', page)
+   const page = { bookId: 'gone', cfi: 'page', percent: 0.3, at: Date.now() }
+   pages.keep(page)
    for (const status of [401, 502]) {
       network.status = status
       await pages.sendAll()

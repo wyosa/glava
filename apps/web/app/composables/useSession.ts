@@ -19,6 +19,11 @@ export const providersQuery = {
    query: async () => parseResponse(api.providers.$get()),
 }
 
+export const registrationQuery = {
+   key: ['registration'],
+   query: async () => parseResponse(api.registration.$get()),
+}
+
 // The guard of the routes runs outside components, so it reads the same cached answer through the cache.
 // Without a connection nobody knows whether the person has signed in, so it throws instead of saying «no».
 export async function loadSession() {

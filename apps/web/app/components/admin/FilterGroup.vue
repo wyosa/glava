@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import FilterRow from '~/components/admin/FilterRow.vue'
+import { t } from '~/lib/i18n'
 
 const { title, options } = defineProps<{ title: string; options: { id: string; name: string; books: number | undefined }[] }>()
 // One option at a time; the picked one pressed again lets go.
@@ -32,7 +33,7 @@ const shown = computed(() =>
          class="h-11 rounded-xl px-3 text-[15px] font-medium text-primary hover:text-primary-strong md:h-9"
          @click="isWhole = true"
       >
-         Показать все, {{ options.length }}
+         {{ t('common.showAllCount', { n: options.length }) }}
       </button>
    </section>
 </template>

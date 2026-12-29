@@ -3,6 +3,7 @@ import type { CardLike } from '~/lib/types'
 import BookGrid from '~/components/books/BookGrid.vue'
 import AppButton from '~/components/ui/AppButton.vue'
 import { useColumns } from '~/composables/useColumns'
+import { t } from '~/lib/i18n'
 
 // The first line of a person's books and a button that opens the rest.
 // name tells this list from the others: an open one stays open when the person comes back from a book.
@@ -20,6 +21,8 @@ const hasMore = computed(() => columns.value > 0 && books.length > shown.value.l
          {{ title }} <span class="font-medium text-muted">{{ books.length }}</span>
       </h2>
       <BookGrid ref="grid" :books="shown" personal />
-      <AppButton v-if="hasMore" variant="soft" class="mx-auto mt-6 flex" @click="isOpen = true">Показать ещё</AppButton>
+      <AppButton v-if="hasMore" variant="soft" class="mx-auto mt-6 flex" @click="isOpen = true">{{
+         t('common.showMore')
+      }}</AppButton>
    </section>
 </template>

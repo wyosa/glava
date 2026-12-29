@@ -95,6 +95,12 @@ describe('search', () => {
       }
    })
 
+   test('keeps a year before our era', async () => {
+      const body = { ...input('Антигона', 'Софокл'), year: -442 }
+      const { id }: { id: string } = await json(await send('POST', '/books', { cookie: editor.cookie, body }))
+      expect(await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))).toMatchObject({ year: -442 })
+   })
+
    test('tells the year, the pages, the formats and the length of what it found', async () => {
       const body = { ...input('Игра в бисер', 'Герман Гессе'), year: 1943 }
       const { id }: { id: string } = await json(await send('POST', '/books', { cookie: editor.cookie, body }))
@@ -270,12 +276,75 @@ describe('files', () => {
       }
    })
 
-   test('a new EPUB takes the place of the old one', async () => {
-      const id = await addBook('С текстом', 'Писатель')
-      await upload(editor.cookie, id, 'old.epub', epubOf(1800))
-      await upload(editor.cookie, id, 'new.epub', epubOf(1800))
-      const book: { files: { name: string }[] } = await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
-      expect(book.files.map((file) => file.name)).toEqual(['new.epub'])
+   test('a book keeps several texts, and an editor names them', async () => {
+      const id = await addBook('С текстами', 'Писатель')
+      await upload(editor.cookie, id, 'a.epub', epubOf(1800))
+      await upload(editor.cookie, id, 'b.epub', epubOf(1800 * 2))
+      // The browser sends a file once more when the answer is lost.
+      await upload(editor.cookie, id, 'b.epub', epubOf(1800 * 2))
+      const read = async (): Promise<{ files: { id: string; name: string; title: string | null; pages: number }[] }> =>
+         json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+      const [first] = (await read()).files
+      expect((await read()).files).toMatchObject([
+         { name: 'a.epub', title: null, pages: 1 },
+         { name: 'b.epub', title: null, pages: 2 },
+      ])
+
+      const path = `/files/${first?.id}`
+      const rename = async (title: string, cookie?: string) => (await send('PUT', path, { cookie, body: { title } })).status
+      expect(await rename('Чужое')).toBe(401)
+      expect(await rename('Чужое', reader.cookie)).toBe(403)
+      expect(await rename(' Перевод Рудницкого ', editor.cookie)).toBe(200)
+      expect((await read()).files[0]?.title).toBe('Перевод Рудницкого')
+      expect(await rename('', editor.cookie)).toBe(200)
+      expect((await read()).files[0]?.title).toBeNull()
+   })
+
+   test('the choice of a text is remembered until it is taken back or the text is deleted', async () => {
+      const id = await addBook('С выбором', 'Писатель')
+      await upload(editor.cookie, id, 'a.epub', epubOf(1800))
+      await upload(editor.cookie, id, 'b.epub', epubOf(1800 * 2))
+      interface Read {
+         pages: number
+         files: { id: string }[]
+         progress: { chosenTextId: string | null; lastTextId: string | null; status: string | null } | null
+      }
+      const read = async (cookie = reader.cookie): Promise<Read> => json(await send('GET', `/books/${id}`, { cookie }))
+      const choose = async (textId: string | null, cookie?: string) =>
+         (await send('PUT', `/my/books/${id}/chosen`, { cookie, body: { textId } })).status
+      const [first, second] = (await read()).files.map((file) => file.id)
+
+      expect(await choose(second ?? '')).toBe(401)
+      expect(await choose(second ?? '', reader.cookie)).toBe(200)
+      expect((await read()).progress).toMatchObject({ chosenTextId: second, lastTextId: null, status: null })
+      expect((await read(editor.cookie)).progress).toBeNull()
+      expect(await choose(null, reader.cookie)).toBe(200)
+      expect((await read()).progress?.chosenTextId).toBeNull()
+
+      // The number of pages is that of the text the person reads.
+      expect((await read()).pages).toBe(1)
+      const page = { textId: second, cfi: 'epubcfi(/6/2)', percent: 0.4 }
+      await send('PUT', `/my/books/${id}/text`, { cookie: reader.cookie, body: page })
+      expect(await read()).toMatchObject({ pages: 2, progress: { lastTextId: second, status: 'reading' } })
+      expect((await read(editor.cookie)).pages).toBe(1)
+      await choose(first ?? '', reader.cookie)
+      expect((await read()).pages).toBe(1)
+
+      // Who opens a text and listens turns no pages.
+      const open = async (textId?: string, cookie?: string) =>
+         (await send('PUT', `/my/books/${id}/opened`, { cookie, body: { textId } })).status
+      expect(await open(first)).toBe(401)
+      expect(await open('gone', reader.cookie)).toBe(404)
+      expect(await open(first, reader.cookie)).toBe(200)
+      expect((await read()).progress).toMatchObject({ lastTextId: first, texts: [{ fileId: second, percent: 0.4 }] })
+
+      await choose(second ?? '', reader.cookie)
+      await open(second, reader.cookie)
+      expect((await send('DELETE', `/files/${second}`, { cookie: editor.cookie })).status).toBe(200)
+      expect(await read()).toMatchObject({
+         files: [{ id: first }],
+         progress: { chosenTextId: null, lastTextId: null, texts: [], percent: 0.4 },
+      })
    })
 
    test('the pages come from the EPUB and go with it, and nobody types them', async () => {
@@ -288,11 +357,11 @@ describe('files', () => {
       expect((await send('PUT', `/books/${id}`, { cookie: editor.cookie, body: typed })).status).toBe(200)
       expect((await read()).pages).toBe(2)
 
-      expect(await upload(editor.cookie, id, 'broken.epub', new Uint8Array(100))).toBe(204)
-      expect(await read()).toMatchObject({ pages: null, files: [{ name: 'broken.epub' }] })
+      // A text that could not be counted leaves the number of the other one.
+      expect(await upload(editor.cookie, id, 'a broken one.epub', new Uint8Array(100))).toBe(204)
+      expect(await read()).toMatchObject({ pages: 2, files: [{ name: 'a broken one.epub' }, { name: 'book.epub' }] })
 
-      await upload(editor.cookie, id, 'book.epub', epubOf(1801))
-      await send('DELETE', `/files/${(await read()).files[0]?.id}`, { cookie: editor.cookie })
+      await send('DELETE', `/files/${(await read()).files[1]?.id}`, { cookie: editor.cookie })
       expect((await read()).pages).toBeNull()
    })
 })

@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { env } from '../server/core/env'
 import { createInvite, inviteFirstAdmin } from '../server/features/users/service'
 import { link, register, send, sessionOf, signIn } from './client'
 
@@ -7,6 +8,7 @@ describe('registration', () => {
       const { landed, cookie } = await signIn('stranger')
       expect(landed).toContain('/login?error=invite_required')
       expect(await sessionOf(cookie)).toBeNull()
+      expect(await (await send('GET', '/registration')).json()).toEqual({ inviteOnly: true })
    })
 
    test('an invite works once', async () => {
@@ -34,6 +36,28 @@ describe('registration', () => {
       const body = { name: 'x', email: 'x@test.io', password: 'correct horse' }
       expect((await send('POST', '/auth/sign-up/email', { body })).status).toBe(400)
       expect((await send('POST', '/auth/sign-in/email', { body })).status).toBe(400)
+   })
+})
+
+describe('open registration', () => {
+   beforeAll(() => {
+      env.inviteOnly = false
+   })
+   afterAll(() => {
+      env.inviteOnly = true
+   })
+
+   test('lets a stranger in as a reader', async () => {
+      expect(await (await send('GET', '/registration')).json()).toEqual({ inviteOnly: false })
+      const { landed, cookie } = await signIn('passer-by')
+      expect(landed).toBe('/')
+      expect((await sessionOf(cookie))?.user.role).toBe('user')
+   })
+
+   test('an invite still brings its role, and only once', async () => {
+      const code = createInvite('editor', null)
+      expect((await sessionOf((await signIn('invited', code)).cookie))?.user.role).toBe('editor')
+      expect((await sessionOf((await signIn('late', code)).cookie))?.user.role).toBe('user')
    })
 })
 

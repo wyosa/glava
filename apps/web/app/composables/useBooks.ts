@@ -26,10 +26,10 @@ export function useBook(id: MaybeRefOrGetter<string>) {
    return useQuery(() => bookQuery(toValue(id)))
 }
 
-// The phrases of the recording in the text. They change only with the files of the book.
-export const linksQuery = (id: string) => ({
-   key: ['links', id],
-   query: async () => parseResponse(api.my.books[':id'].links.$get({ param: { id } })),
+// The phrases of the recording in a text. They change only with the files of the book.
+export const linksQuery = (id: string, text: string) => ({
+   key: ['links', id, text],
+   query: async () => parseResponse(api.my.books[':id'].links[':text'].$get({ param: { id, text } })),
    staleTime: 5 * 60_000,
 })
 
@@ -83,6 +83,12 @@ export function useRefreshBooks() {
 
 export function useBookMarks() {
    const onSettled = useRefreshBooks()
+   // A text opens at once from now on; without one the person is asked again.
+   const { mutateAsync: chooseText } = useMutation({
+      mutation: async ({ id, textId }: { id: string; textId: string | null }) =>
+         parseResponse(api.my.books[':id'].chosen.$put({ param: { id }, json: { textId } })),
+      onSettled,
+   })
    const { mutateAsync: setStatus } = useMutation({
       mutation: async ({ id, status }: { id: string; status: Status | null }) =>
          parseResponse(api.my.books[':id'].status.$put({ param: { id }, json: { status } })),
@@ -99,5 +105,8 @@ export function useBookMarks() {
    })
    // What was just picked, until the book comes back with it: without this the stars blink with the old rating.
    const pickedRating = computed(() => (isLoading.value ? variables.value?.value : undefined))
-   return { setStatus, setRating, pickedRating }
+   // The list of books hears of it when the reader closes.
+   const openText = async (id: string, textId: string) =>
+      parseResponse(api.my.books[':id'].opened.$put({ param: { id }, json: { textId } }))
+   return { chooseText, openText, setStatus, setRating, pickedRating }
 }

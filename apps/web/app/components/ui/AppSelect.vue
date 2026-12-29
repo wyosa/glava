@@ -17,9 +17,10 @@ const value = defineModel<Value>({ required: true })
       <SelectPortal>
          <SelectContent
             position="popper"
-            :side-offset="6"
+            :side-offset="2"
+            :arrow-padding="16"
             :align="align ?? 'end'"
-            class="z-50 min-w-40 rounded-2xl bg-panel p-1.5 text-page-ink shadow-float"
+            class="popover z-50 min-w-40 rounded-2xl bg-panel p-1.5 text-page-ink"
          >
             <SelectViewport>
                <SelectItem
@@ -34,6 +35,7 @@ const value = defineModel<Value>({ required: true })
                   <SelectItemIndicator><IconCheck class="size-4 text-primary" /></SelectItemIndicator>
                </SelectItem>
             </SelectViewport>
+            <SelectArrow :width="20" :height="9" rounded class="fill-panel" />
          </SelectContent>
       </SelectPortal>
    </SelectRoot>

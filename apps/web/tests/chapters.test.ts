@@ -1,6 +1,8 @@
 import type { Job } from '../server/features/chapters/store'
+import type { Reason } from '../shared/refusals'
 import { beforeAll, beforeEach, expect, test } from 'bun:test'
 import { db } from '../server/core/db'
+import { refusal, writeReason } from '../server/core/errors'
 import { files } from '../server/core/schema'
 import { findChapters } from '../server/features/chapters/find'
 import { findLastJob, insertPhrase, requeueInterrupted, takeJob, updateJob } from '../server/features/chapters/store'
@@ -10,7 +12,7 @@ import { playModel } from './model'
 interface Editor {
    chapters: { fileId: string; startMs: number; title: string }[]
    isDraft: boolean
-   job?: { status: string; error: string | null }
+   job?: { status: string; error: Reason | null }
 }
 
 // Two parts of a recording, a question to the model for each.
@@ -112,7 +114,7 @@ test('a failed search goes on from where it stopped and repeats no chapter', asy
    expect(takeJob()).toBeUndefined()
 
    failsAt = 1
-   expect(findChapters(job())).rejects.toThrow('OpenRouter')
+   expect(findChapters(job())).rejects.toThrow('modelRefused')
    await Bun.sleep(20)
    expect(job().cursor).toBe(5000)
    // A stop of the server leaves the job «running»; the next start takes it again.
@@ -125,7 +127,7 @@ test('a failed search goes on from where it stopped and repeats no chapter', asy
    expect(asked.length).toBe(1)
    // The model reads the places where a chapter may begin, not the whole book, and knows what is found already.
    expect(asked[0]?.match(/Обычная фраза/g)?.length).toBeLessThan(5000 / 4)
-   expect(asked[0]).toContain('Уже найдены раньше: Глава 1; Глава 2; Глава 3; Глава 4; Глава 5')
+   expect(asked[0]).toContain('Already found before: Глава 1; Глава 2; Глава 3; Глава 4; Глава 5')
    updateJob(job().id, { status: 'done' })
 
    const { chapters, isDraft } = await readEditor()
@@ -167,4 +169,16 @@ test('a failed search listens first to what was uploaded since', async () => {
    db.insert(files).values({ id: 'second', bookId, type: 'audio', path: 'b.mp3', name: 'b.mp3', size: 1, durationMs: 1000 }).run()
    await press()
    expect(job()).toMatchObject({ status: 'queued', step: 'transcribe', cursor: 0 })
+})
+
+test('the editor learns why a search has failed, but not what has broken inside', async () => {
+   const told = async (error: string) => {
+      updateJob(job().id, { status: 'failed', error })
+      return (await readEditor()).job?.error
+   }
+   const reason = { code: 'speechUnrecognized', values: { file: 'a.mp3' } } as const
+   expect(await told(writeReason(refusal(422, reason.code, reason.values)))).toEqual(reason)
+   expect(await told(writeReason(new Error('ENOENT /data/books/a.mp3')))).toEqual({ code: 'broken' })
+   // Before the codes a job kept the words themselves.
+   expect(await told('OpenRouter did not answer')).toEqual({ code: 'broken' })
 })

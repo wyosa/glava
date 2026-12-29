@@ -22,7 +22,7 @@ test('chapters cover the book without gaps', () => {
    expect(segmentsOf(files, chapters)).toEqual([
       { title: 'Глава 1', start: 0, end: 30_000 },
       { title: 'Глава 2', start: 30_000, end: 60_000 },
-      { title: 'Начало', start: 60_000, end: 80_000 },
+      { title: 'Beginning', start: 60_000, end: 80_000 },
       { title: 'Глава 3', start: 80_000, end: 150_000 },
    ])
 })

@@ -7,6 +7,7 @@ import AppSearch from '~/components/ui/AppSearch.vue'
 import { useAuthors } from '~/composables/useBooks'
 import { useFind } from '~/composables/useFind'
 import { count } from '~/lib/format'
+import { t } from '~/lib/i18n'
 import { matching } from '~/lib/matching'
 
 const { data: authors, error, refetch } = useAuthors()
@@ -16,17 +17,17 @@ const shown = computed(() => matching(authors.value ?? [], typed.value))
 
 <template>
    <div>
-      <h1 class="sr-only">Авторы</h1>
+      <h1 class="sr-only">{{ t('words.authors') }}</h1>
       <AppLoading v-if="!authors" :error="error" @retry="refetch()" />
       <AppEmpty
          v-else-if="authors.length === 0"
          :icon="IconUsers"
-         title="Авторов пока нет"
-         text="Они появляются сами, когда вы указываете их в книге"
+         :title="t('admin.noAuthors')"
+         :text="t('admin.noAuthorsText')"
       />
       <template v-else>
          <!-- The search stands where it does among the books. -->
-         <AppSearch v-model="typed" label="Найти автора" class="md:mt-1 md:w-56 lg:w-64" />
+         <AppSearch v-model="typed" :label="t('admin.findAuthor')" class="md:mt-1 md:w-56 lg:w-64" />
          <ul v-if="shown.length > 0" class="mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] gap-3">
             <li v-for="author in shown" :key="author.id">
                <NuxtLink
@@ -35,11 +36,11 @@ const shown = computed(() => matching(authors.value ?? [], typed.value))
                >
                   <AppAvatar :name="author.name" :image="author.photo" />
                   <span class="min-w-0 flex-1 truncate font-semibold">{{ author.name }}</span>
-                  <span class="text-sm text-muted">{{ count(author.books, 'книга', 'книги', 'книг') }}</span>
+                  <span class="text-sm text-muted">{{ count(author.books, 'count.books') }}</span>
                </NuxtLink>
             </li>
          </ul>
-         <AppEmpty v-else :icon="IconMoodEmpty" title="Никого не нашлось" text="Проверьте имя" />
+         <AppEmpty v-else :icon="IconMoodEmpty" :title="t('admin.nobodyFound')" :text="t('admin.checkName')" />
       </template>
    </div>
 </template>

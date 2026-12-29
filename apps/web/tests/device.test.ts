@@ -13,7 +13,7 @@ test('the tabs of one browser are one device', () => {
    expect(names('phone', 'tab-1')).toEqual([['tab-1', 'Mac, Chrome']])
    expect(names('tab-1')).toEqual([['phone', 'iPhone']])
    expect(names('tab-1', 'tab-2')).toEqual([
-      ['tab-2', 'Другая вкладка'],
+      ['tab-2', 'Another tab'],
       ['phone', 'iPhone'],
    ])
 })

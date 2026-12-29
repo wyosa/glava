@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { IconExternalLink, IconListNumbers, IconSparkles, IconTrash } from '@tabler/icons-vue'
+import { isNamed } from '#shared/books'
 import BookFields from '~/components/admin/BookFields.vue'
 import BookFiles from '~/components/admin/BookFiles.vue'
 import AppButton from '~/components/ui/AppButton.vue'
@@ -10,6 +11,7 @@ import { useAction } from '~/composables/useAction'
 import { useBook } from '~/composables/useBooks'
 import { useBookEditing } from '~/composables/useCatalogAdmin'
 import { draftOf, withSuggestion } from '~/lib/bookForm'
+import { t } from '~/lib/i18n'
 
 const route = useRoute('admin-books-id')
 const { id } = route.params
@@ -23,6 +25,11 @@ watch(book, (loaded) => {
    draft.value ??= loaded && draftOf(loaded)
 })
 const hasAudio = computed(() => book.value?.files.some(({ type }) => type === 'audio'))
+// The model recognises a book by its files, or by the title and the author in the form.
+const canFill = computed(() => {
+   const hasFiles = book.value !== undefined && book.value.files.length > 0
+   return hasFiles || (draft.value !== undefined && isNamed(draft.value))
+})
 const note = ref('')
 
 const {
@@ -32,7 +39,7 @@ const {
 } = useAction(async () => {
    if (draft.value !== undefined) {
       await save({ id, form: draft.value })
-      note.value = 'Сохранено'
+      note.value = t('common.saved')
    }
 })
 const {
@@ -40,11 +47,11 @@ const {
    error: suggestError,
    run: fill,
 } = useAction(async () => {
-   const suggestion = await suggest(id)
    if (draft.value !== undefined) {
+      const suggestion = await suggest(id, draft.value)
       draft.value = withSuggestion(draft.value, suggestion)
       await nextTick()
-      note.value = 'Проверьте, что предложил ИИ, и сохраните'
+      note.value = t('bookForm.checkFilled')
    }
 })
 const { error: removeError, run: removeBook } = useAction(async () => {
@@ -66,33 +73,38 @@ watch(
       <header class="flex flex-wrap items-center gap-2 xl:col-span-full">
          <h1 class="mr-auto text-2xl font-bold wrap-anywhere">{{ book.title }}</h1>
          <AppButton v-if="hasAudio" as-child variant="soft">
-            <NuxtLink :to="{ name: 'admin-books-id-chapters', params: { id } }"><IconListNumbers />Главы аудио</NuxtLink>
+            <NuxtLink :to="{ name: 'admin-books-id-chapters', params: { id } }"
+               ><IconListNumbers />{{ t('chapterEditor.title') }}</NuxtLink
+            >
          </AppButton>
          <AppButton as-child variant="soft">
-            <NuxtLink :to="{ name: 'books-id', params: { id } }"><IconExternalLink />Открыть</NuxtLink>
+            <NuxtLink :to="{ name: 'books-id', params: { id } }"><IconExternalLink />{{ t('bookForm.open') }}</NuxtLink>
          </AppButton>
       </header>
 
       <!-- In one column the files go first: a new book starts with them, and the form is long. -->
       <form class="space-y-6 max-xl:order-last" @submit.prevent="submit()">
          <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-xl leading-10 font-bold">Карточка</h2>
-            <AppButton v-if="book.files.length > 0" type="button" variant="soft" :busy="thinks" @click="fill()">
-               <IconSparkles v-if="!thinks" />Заполнить с ИИ
+            <h2 class="text-xl leading-10 font-bold">{{ t('bookForm.card') }}</h2>
+            <AppButton type="button" variant="soft" :busy="thinks" :disabled="!canFill" @click="fill()">
+               <IconSparkles v-if="!thinks" />{{ t('bookForm.fill') }}
             </AppButton>
+            <p v-if="!canFill" class="w-full text-sm text-muted">
+               {{ t('bookForm.fillHint') }}
+            </p>
          </div>
          <AppRefusal :text="suggestError" />
          <BookFields v-model="draft" />
          <AppRefusal :text="error || removeError" />
          <div class="flex flex-wrap items-center gap-3">
-            <AppButton :busy="busy" class="max-sm:flex-1">Сохранить</AppButton>
+            <AppButton :busy="busy" class="max-sm:flex-1">{{ t('common.save') }}</AppButton>
             <AppConfirm
-               title="Удалить книгу?"
-               text="Удалятся файлы, главы и оценки всех читателей. Вернуть их будет нельзя"
-               action="Удалить"
+               :title="t('bookForm.deleteTitle')"
+               :text="t('bookForm.deleteText')"
+               :action="t('common.delete')"
                @confirm="removeBook()"
             >
-               <AppButton type="button" variant="danger"><IconTrash />Удалить книгу</AppButton>
+               <AppButton type="button" variant="danger"><IconTrash />{{ t('bookForm.delete') }}</AppButton>
             </AppConfirm>
             <p role="status" class="text-sm text-muted">{{ note }}</p>
          </div>

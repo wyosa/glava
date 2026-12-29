@@ -11,6 +11,7 @@ import { useAction } from '~/composables/useAction'
 import { useChapterEditor } from '~/composables/useChapterEditor'
 import { usePlayer } from '~/composables/usePlayer'
 import { clock } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 const { book } = defineProps<{ book: Book }>()
 const player = usePlayer()
@@ -52,13 +53,13 @@ onBeforeUnmount(() => {
       />
       <div class="flex flex-wrap items-center gap-3">
          <h2 class="text-xl font-bold">
-            Главы <span class="font-medium text-muted">{{ chapters.length }}</span>
+            {{ t('words.chapters') }} <span class="font-medium text-muted">{{ chapters.length }}</span>
          </h2>
-         <span v-if="state.isDraft && !isChanged" class="rounded-lg bg-accent-soft px-2 py-1 text-xs font-semibold text-accent"
-            >Черновик</span
-         >
+         <span v-if="state.isDraft && !isChanged" class="rounded-lg bg-accent-soft px-2 py-1 text-xs font-semibold text-accent">{{
+            t('chapterEditor.draft')
+         }}</span>
          <AppButton variant="soft" class="ml-auto" @click="editor.add(position)"
-            ><IconPlus />Глава на {{ clock(position) }}</AppButton
+            ><IconPlus />{{ t('chapterEditor.addAt', { time: clock(position) }) }}</AppButton
          >
       </div>
       <ol v-if="chapters.length > 0" class="divide-y divide-line overflow-hidden rounded-2xl border border-line">
@@ -73,18 +74,17 @@ onBeforeUnmount(() => {
          />
       </ol>
       <p v-else class="text-muted">
-         Глав пока нет. {{ hasText ? 'Найдите их с ИИ или поставьте сами' : 'Поставьте их сами' }}: включите запись и добавьте
-         главу в нужном месте
+         {{ t(hasText ? 'chapterEditor.emptyWithText' : 'chapterEditor.empty') }}
       </p>
       <AppRefusal :text="draftError || publishError" />
       <div class="flex flex-wrap items-center gap-3">
          <AppButton class="max-sm:flex-1" :busy="publishes" :disabled="!isChanged && !state.isDraft" @click="publish()">
-            {{ !isChanged && !state.isDraft && chapters.length > 0 ? 'Опубликовано' : 'Опубликовать' }}
+            {{ !isChanged && !state.isDraft && chapters.length > 0 ? t('chapterEditor.published') : t('chapterEditor.publish') }}
          </AppButton>
-         <AppButton variant="soft" class="max-sm:flex-1" :busy="drafts" :disabled="!isChanged" @click="saveDraft()"
-            >Сохранить черновик</AppButton
-         >
-         <AppButton v-if="isChanged" variant="plain" @click="editor.load()">Отменить правки</AppButton>
+         <AppButton variant="soft" class="max-sm:flex-1" :busy="drafts" :disabled="!isChanged" @click="saveDraft()">{{
+            t('chapterEditor.saveDraft')
+         }}</AppButton>
+         <AppButton v-if="isChanged" variant="plain" @click="editor.load()">{{ t('chapterEditor.undo') }}</AppButton>
       </div>
    </div>
 </template>

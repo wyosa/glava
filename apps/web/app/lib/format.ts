@@ -1,3 +1,6 @@
+import type { MessageKey } from './i18n'
+import { locale, plural, t } from './i18n'
+
 // clock writes a moment of a recording: 5:07 or 1:05:07.
 export function clock(ms: number): string {
    const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -20,11 +23,16 @@ export function parseClock(text: string): number | undefined {
    )
 }
 
-// duration writes a length in words: 12 ч 5 мин.
+export const numberText = (n: number, options?: Intl.NumberFormatOptions): string => n.toLocaleString(locale.value, options)
+export const decimal = (n: number): string => numberText(n, { maximumFractionDigits: 1 })
+export const dateText = (date: Date | string, options: Intl.DateTimeFormatOptions): string =>
+   new Date(date).toLocaleString(locale.value, options)
+
+// duration writes a length in words: 12 h 5 min.
 export function duration(ms: number): string {
    const minutes = Math.round(ms / 60_000)
    const hours = Math.floor(minutes / 60)
-   return [hours > 0 ? `${hours} ч` : '', `${minutes % 60} мин`].join(' ').trim()
+   return [...(hours > 0 ? [t('format.hours', { n: hours })] : []), t('format.minutes', { n: minutes % 60 })].join(' ')
 }
 
 // A page is 1800 characters, about 285 Russian words, and people read e-books at 150 words a minute:
@@ -35,28 +43,24 @@ const MINUTES_ON_PAGE = 1.9
 export function readingTime(pages: number): string {
    const minutes = pages * MINUTES_ON_PAGE
    const short = Math.max(5, Math.round(minutes / 5) * 5)
-   return short < 60 ? `около ${short} мин` : `около ${decimal(Math.round(minutes / 30) / 2)} ч`
+   const time = short < 60 ? t('format.minutes', { n: short }) : t('format.hours', { n: decimal(Math.round(minutes / 30) / 2) })
+   return t('format.about', { time })
 }
 
 export function megabytes(bytes: number): string {
    const size = Math.max(1, Math.round(bytes / 1024 / 1024))
-   return size < 1000 ? `${size} МБ` : `${decimal(size / 1024)} ГБ`
+   return size < 1000 ? t('format.megabytes', { n: size }) : t('format.gigabytes', { n: decimal(size / 1024) })
 }
 
-const rules = new Intl.PluralRules('ru')
-
-// count joins a number and its word: count(3, 'книга', 'книги', 'книг') is «3 книги».
-export function count(n: number, one: string, few: string, many: string): string {
-   const form = rules.select(n)
-   const words: Partial<Record<Intl.LDMLPluralRule, string>> = { one, few }
-   return `${n.toLocaleString('ru')} ${words[form] ?? many}`
+// yearText writes a year; before our era it is negative: 442 BC.
+export function yearText(year: number): string {
+   return year < 0 ? t('format.beforeEra', { year: -year }) : String(year)
 }
 
-// speedText writes how fast a recording plays: 1,25×.
+// count joins a number and the right form of its words: 1 book, 3 books.
+export const count = (n: number, key: MessageKey): string => plural(key, n, { n: numberText(n) })
+
+// speedText writes how fast a recording plays: 1.25×.
 export function speedText(speed: number, minimumFractionDigits = 0): string {
-   return `${speed.toLocaleString('ru', { minimumFractionDigits, maximumFractionDigits: 2 })}×`
-}
-
-export function decimal(n: number): string {
-   return n.toLocaleString('ru', { maximumFractionDigits: 1 })
+   return `${numberText(speed, { minimumFractionDigits, maximumFractionDigits: 2 })}×`
 }

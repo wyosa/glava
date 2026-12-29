@@ -6,8 +6,8 @@ import { cn } from '~/lib/cn'
 const props = defineProps<{
    label: string
    side?: 'top' | 'bottom'
-   // A window that covers a good part of the page. It has a heading and a pointer to its button, and a click outside only
-   // closes it: over the frame of a book nothing else would notice that click.
+   // A window that covers a good part of the page. It has a heading, and a click outside only closes it: over the frame of
+   // a book nothing else would notice that click.
    large?: boolean
    class?: string
 }>()
@@ -21,7 +21,7 @@ const open = defineModel<boolean>('open')
          <PopoverContent
             :aria-label="label"
             :side="side ?? 'bottom'"
-            :side-offset="large ? 2 : 8"
+            :side-offset="2"
             :collision-padding="12"
             :arrow-padding="24"
             :class="
@@ -39,7 +39,7 @@ const open = defineModel<boolean>('open')
             <div class="overflow-y-auto overscroll-contain rounded-[inherit] p-4" :class="large && 'pt-1'">
                <slot name="content" />
             </div>
-            <PopoverArrow v-if="large" :width="20" :height="9" rounded class="fill-panel" />
+            <PopoverArrow :width="20" :height="9" rounded class="fill-panel" />
          </PopoverContent>
       </PopoverPortal>
    </PopoverRoot>

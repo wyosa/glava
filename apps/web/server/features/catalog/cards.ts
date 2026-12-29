@@ -1,10 +1,13 @@
 import type { SQL } from 'drizzle-orm'
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { db } from '../../core/db'
 import { authors, bookAuthors, bookGenres, books, files, progress, ratings } from '../../core/schema'
 
 const hasFile = (type: string) =>
    sql<boolean>`exists (select 1 from ${files} where ${files.bookId} = ${books.id} and ${files.type} = ${type})`.mapWith(Boolean)
+
+const pagesOf = (id: SQLiteColumn) => sql`(select ${files.pages} from ${files} where ${files.id} = ${id})`
 
 const authorNames = sql<string>`coalesce((
    select group_concat(${authors.name}, ', ' order by ${bookAuthors.position})
@@ -25,9 +28,13 @@ function selectCards(userId: string) {
          authors: authorNames,
          year: books.year,
          seriesNumber: books.seriesNumber,
-         pages: sql<
-            number | null
-         >`(select ${files.pages} from ${files} where ${files.bookId} = ${books.id} and ${files.type} = 'epub')`,
+         // Of the text the person has chosen for good, of the one they read last, or of the first one.
+         // Of the text the person has chosen for good, of the last one they have opened, or of the first.
+         pages: sql<number | null>`coalesce(
+            ${pagesOf(progress.chosenTextId)},
+            ${pagesOf(progress.lastTextId)},
+            (select ${files.pages} from ${files} where ${files.bookId} = ${books.id} and ${files.pages} is not null
+             order by ${files.position} limit 1))`,
          hasText: hasFile('epub'),
          hasAudio: hasFile('audio'),
          durationMs: sql<number>`(select coalesce(sum(${files.durationMs}), 0) from ${files} where ${files.bookId} = ${books.id})`,

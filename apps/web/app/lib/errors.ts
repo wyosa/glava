@@ -1,10 +1,7 @@
+import type { Reason } from '#shared/refusals'
 import { DetailedError } from 'hono/client'
+import { isMessage, t } from '~/lib/i18n'
 import { PictureError } from '~/lib/image'
-
-// The refusals of Better Auth come as codes.
-const signInRefusals: Record<string, string> = {
-   SESSION_NOT_FRESH: 'Для этого выйдите и войдите заново',
-}
 
 export const isMissing = (error: unknown): boolean => error instanceof DetailedError && error.statusCode === 404
 
@@ -13,17 +10,36 @@ export const isMissing = (error: unknown): boolean => error instanceof DetailedE
 export const isRefusal = (error: unknown): boolean =>
    error instanceof DetailedError && error.statusCode !== undefined && error.statusCode < 500 && error.statusCode !== 401
 
-// errorText tells the person why an action failed, in the words of our API when it gave some.
+export const reasonText = ({ code, values }: Reason): string => t(`refusals.${code}`, values)
+
+// An answer may come from something else than our API, or from one newer than this app.
+function isReason(data: unknown): data is Reason {
+   const { code } = (data ?? {}) as { code?: unknown }
+   return typeof code === 'string' && isMessage(`refusals.${code}`)
+}
+
+// The refusal of an upload comes as text.
+export function uploadRefusal(body: string): string {
+   try {
+      const data: unknown = JSON.parse(body)
+      return isReason(data) ? reasonText(data) : t('errors.failed')
+   } catch {
+      return t('errors.failed')
+   }
+}
+
+// errorText tells the person why an action failed, in the words for the code when our API or Better Auth gave one.
 export function errorText(error: unknown): string {
    if (error instanceof PictureError) {
       return error.message
    }
    if (error instanceof DetailedError) {
-      const { data } = error.detail as { data?: { message?: unknown } }
-      if (typeof data?.message === 'string') {
-         return data.message
+      const { data } = error.detail as { data?: unknown }
+      if (isReason(data)) {
+         return reasonText(data)
       }
    }
    const { code = '' } = (error as { error?: { code?: string } } | null)?.error ?? {}
-   return signInRefusals[code] ?? 'Не получилось. Проверьте интернет и попробуйте ещё раз'
+   const key = `failures.codes.${code}`
+   return isMessage(key) ? t(key) : t('errors.failed')
 }

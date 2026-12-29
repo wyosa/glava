@@ -5,6 +5,7 @@ import AppMenuItem from '~/components/ui/AppMenuItem.vue'
 import { useDevices } from '~/composables/useDevices'
 import { usePlayer } from '~/composables/usePlayer'
 import { deviceKind } from '~/lib/device'
+import { t } from '~/lib/i18n'
 import { ownDeviceName } from '~/lib/ownDevice'
 
 // A menu of the devices the sound can go to; the slot is the button that opens it.
@@ -19,9 +20,9 @@ const OWN = ICONS[deviceKind(ownDeviceName())]
    <AppMenu side="top">
       <slot />
       <template #items>
-         <p class="px-3 pt-1.5 pb-1 text-sm text-muted">Где слушать</p>
+         <p class="px-3 pt-1.5 pb-1 text-sm text-muted">{{ t('player.where') }}</p>
          <AppMenuItem :checked="!player.awayDevice" @select="player.awayDevice && player.playHere()">
-            <component :is="OWN" />Это устройство
+            <component :is="OWN" />{{ t('player.thisDevice') }}
          </AppMenuItem>
          <AppMenuItem
             v-for="device in devices.others"
@@ -32,7 +33,7 @@ const OWN = ICONS[deviceKind(ownDeviceName())]
             <component :is="ICONS[deviceKind(device.name)]" />{{ device.name }}
          </AppMenuItem>
          <p v-if="devices.others.length === 0" class="max-w-64 px-3 pt-1 pb-2 text-sm text-muted">
-            Откройте «главу» на другом устройстве, и оно появится здесь
+            {{ t('player.noDevices') }}
          </p>
       </template>
    </AppMenu>

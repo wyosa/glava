@@ -9,6 +9,7 @@ import AppRefusal from '~/components/ui/AppRefusal.vue'
 import AppTextArea from '~/components/ui/AppTextArea.vue'
 import { useAction } from '~/composables/useAction'
 import { useAuthorEditing } from '~/composables/useCatalogAdmin'
+import { t } from '~/lib/i18n'
 
 const { author } = defineProps<{ author: AuthorPage }>()
 const { save, remove } = useAuthorEditing(() => author.id)
@@ -33,20 +34,20 @@ const { error: removeError, run: removeAuthor } = useAction(async () => {
 
 <template>
    <form class="grid gap-6 sm:grid-cols-[11rem_minmax(0,1fr)]" @submit.prevent="submit()">
-      <ImagePicker v-model="photo" label="Фото" :max-side="800" class="mx-auto size-44 rounded-full" />
+      <ImagePicker v-model="photo" :label="t('authorForm.photo')" :max-side="800" class="mx-auto size-44 rounded-full" />
       <div class="space-y-4">
-         <AppField v-model="name" label="Имя" required maxlength="200" />
-         <AppTextArea v-model="bio" label="Об авторе" maxlength="5000" />
+         <AppField v-model="name" :label="t('words.name')" required maxlength="200" />
+         <AppTextArea v-model="bio" :label="t('authorForm.bio')" maxlength="5000" />
          <AppRefusal :text="error || removeError" />
          <div class="flex flex-wrap items-center gap-3">
-            <AppButton :busy="busy" class="max-sm:flex-1">Сохранить</AppButton>
+            <AppButton :busy="busy" class="max-sm:flex-1">{{ t('common.save') }}</AppButton>
             <AppConfirm
-               title="Удалить автора?"
-               text="Книги останутся, но без этого имени"
-               action="Удалить"
+               :title="t('authorForm.deleteTitle')"
+               :text="t('authorForm.deleteText')"
+               :action="t('common.delete')"
                @confirm="removeAuthor()"
             >
-               <AppButton type="button" variant="danger"><IconTrash />Удалить</AppButton>
+               <AppButton type="button" variant="danger"><IconTrash />{{ t('common.delete') }}</AppButton>
             </AppConfirm>
          </div>
       </div>

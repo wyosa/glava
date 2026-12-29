@@ -3,6 +3,7 @@ import { useLocalStorage } from '@vueuse/core'
 import AppSlider from '~/components/ui/AppSlider.vue'
 import { usePlayer } from '~/composables/usePlayer'
 import { clock } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 // The scale is the chapter: on the scale of a book of twenty hours a finger cannot hit the right minute.
 const player = usePlayer()
@@ -29,7 +30,7 @@ function commit(ms: number): void {
          :value="passed"
          :max="length"
          :step="1000"
-         label="Место в главе"
+         :label="t('player.placeInChapter')"
          :text="clock(passed)"
          :hint="clock"
          quiet
@@ -41,10 +42,10 @@ function commit(ms: number): void {
       <button
          type="button"
          class="order-1 ml-auto rounded transition hover:text-ink md:order-0 md:ml-0 md:min-w-13 md:text-left lg:absolute lg:right-0 lg:bottom-full lg:text-right"
-         :title="showsLeft ? 'Показать, сколько всего' : 'Показать, сколько осталось'"
+         :title="showsLeft ? t('player.showTotal') : t('player.showLeft')"
          @click="showsLeft = !showsLeft"
       >
-         <span class="sr-only">{{ showsLeft ? 'Осталось' : 'Всего' }}</span>
+         <span class="sr-only">{{ showsLeft ? t('player.left') : t('player.total') }}</span>
          {{ showsLeft ? `−${clock(length - passed)}` : clock(length) }}
       </button>
    </div>

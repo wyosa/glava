@@ -8,7 +8,7 @@ const completion = z.object({ choices: z.array(z.object({ message: z.object({ co
 // needModel refuses at once, before hours of work whose result nobody could use.
 export function needModel(): void {
    if (env.openRouterKey === '') {
-      throw refusal(503, 'На сервере не задан ключ OpenRouter')
+      throw refusal(503, 'modelKeyMissing')
    }
 }
 
@@ -32,17 +32,17 @@ export async function ask<T>(schema: ZodType<T>, instructions: string, material:
       signal: AbortSignal.timeout(180_000),
    }).catch((error: unknown) => {
       console.error('OpenRouter', error)
-      throw refusal(502, 'OpenRouter не отвечает. Попробуйте ещё раз')
+      throw refusal(502, 'modelSilent')
    })
    if (!response.ok) {
       console.error('OpenRouter', response.status, await response.text())
-      throw refusal(502, `OpenRouter не ответил (${response.status})`)
+      throw refusal(502, 'modelRefused', { status: response.status })
    }
    try {
       const { choices } = completion.parse(await response.json())
       return schema.parse(JSON.parse(choices[0]?.message.content ?? ''))
    } catch (error) {
       console.error(error)
-      throw refusal(502, 'Модель ответила не по форме. Попробуйте ещё раз')
+      throw refusal(502, 'modelBadAnswer')
    }
 }

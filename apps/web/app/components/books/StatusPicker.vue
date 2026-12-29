@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Status } from '#shared/books'
 import { STATUSES } from '#shared/books'
+import { t } from '~/lib/i18n'
 import { statuses } from '~/lib/statuses'
 
 defineProps<{ status: Status | null }>()
@@ -10,7 +11,7 @@ const options = STATUSES.map((value) => ({ value, ...statuses[value] }))
 </script>
 
 <template>
-   <div class="grid grid-cols-3 rounded-2xl bg-surface p-1" role="group" aria-label="Статус книги">
+   <div class="grid grid-cols-3 rounded-2xl bg-surface p-1" role="group" :aria-label="t('book.status')">
       <button
          v-for="option in options"
          :key="option.value"
@@ -20,7 +21,7 @@ const options = STATUSES.map((value) => ({ value, ...statuses[value] }))
          :aria-pressed="status === option.value"
          @click="$emit('pick', status === option.value ? null : option.value)"
       >
-         <component :is="status === option.value ? option.picked : option.icon" class="size-5" />{{ option.short }}
+         <component :is="status === option.value ? option.picked : option.icon" class="size-5" />{{ t(option.short) }}
       </button>
    </div>
 </template>

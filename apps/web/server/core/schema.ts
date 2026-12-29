@@ -119,8 +119,9 @@ export const books = sqliteTable('books', {
    description: text().notNull().default(''),
    cover: text(),
    age: integer(),
+   // Of the first publication; before our era it is negative.
    year: integer(),
-   language: text({ enum: LANGUAGE_CODES as ['ru', ...typeof LANGUAGE_CODES] }),
+   language: text({ enum: LANGUAGE_CODES }),
    seriesId: text().references(() => series.id, { onDelete: 'set null' }),
    // The place in the series: 1, 2, and 1.5 for a story between them.
    seriesNumber: real(),
@@ -168,13 +169,13 @@ export const files = sqliteTable(
       // The name on the disk, inside the folder of books; name is the one the file was uploaded with.
       path: text().notNull(),
       name: text().notNull(),
+      // What readers see in place of that name when they choose between the texts of a book.
+      title: text(),
       size: integer().notNull(),
       position: integer().notNull().default(0),
       durationMs: integer().notNull().default(0),
       // Counted from the text of an EPUB; empty for audio and for a text that could not be counted.
       pages: integer(),
-      // For audio: the EPUB its phrases were looked for in. Another one in its place means that they have to be again.
-      linkedTo: text(),
    },
    (table) => [index('files_book').on(table.bookId)],
 )
@@ -217,18 +218,32 @@ export const progress = sqliteTable(
       bookId: bookId(),
       // Empty after the person takes the status off; the position stays.
       status: text({ enum: STATUSES }),
-      textCfi: text(),
-      // Where the voice has moved the place in the text since; empty when textCfi is the last word. See shared/links.ts.
-      textSection: integer(),
-      textAt: real(),
+      // The text that opens without a question, when the book has several and the person has asked for that.
+      chosenTextId: text().references(() => files.id, { onDelete: 'set null' }),
+      lastTextId: text().references(() => files.id, { onDelete: 'set null' }),
       audioFileId: text().references(() => files.id, { onDelete: 'set null' }),
       audioMs: integer(),
+      // When the voice came to its place: by itself or after a page. A text the person read earlier follows it.
+      audioAt: moment(),
       // How much is read or listened to, from 0 to 1, by the last of the two.
       percent: real().notNull().default(0),
       updatedAt: createdAt(),
       finishedAt: moment(),
    },
    (table) => [primaryKey({ columns: [table.userId, table.bookId] }), index('progress_book').on(table.bookId)],
+)
+
+// The last page of a person in each text of a book: two translations share neither pages nor places.
+export const textPlaces = sqliteTable(
+   'text_places',
+   {
+      userId: userId(),
+      fileId: fileId(),
+      cfi: text().notNull(),
+      percent: real().notNull(),
+      updatedAt: moment().notNull(),
+   },
+   (table) => [primaryKey({ columns: [table.userId, table.fileId] }), index('text_places_file').on(table.fileId)],
 )
 
 // The book in the player of the person, the same on every device. The place in it is in progress.
@@ -283,8 +298,7 @@ export const jobs = sqliteTable(
    (table) => [index('jobs_book').on(table.bookId)],
 )
 
-// The transcript. It stays, so a second look for chapters does not listen to the book again. The place of a phrase in the
-// text joins reading and listening; a phrase the text does not have has none.
+// The transcript. It stays, so a second look for chapters does not listen to the book again.
 export const phrases = sqliteTable(
    'phrases',
    {
@@ -293,9 +307,21 @@ export const phrases = sqliteTable(
       startMs: integer().notNull(),
       endMs: integer().notNull(),
       text: text().notNull(),
-      textSection: integer(),
-      textAt: real(),
-      textPercent: real(),
    },
    (table) => [primaryKey({ columns: [table.fileId, table.n] })],
+)
+
+// Where a phrase stands in each text of the book: this joins reading and listening. A phrase the text does not have has an
+// empty place, which tells that it was looked for.
+export const phrasePlaces = sqliteTable(
+   'phrase_places',
+   {
+      textId: fileId(),
+      fileId: fileId(),
+      n: integer().notNull(),
+      section: integer(),
+      at: real(),
+      percent: real(),
+   },
+   (table) => [primaryKey({ columns: [table.textId, table.fileId, table.n] })],
 )

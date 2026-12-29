@@ -1,3 +1,4 @@
+import type { MessageKey } from '~/lib/i18n'
 import type { Card } from '~/lib/types'
 
 // What the books of the admin section are narrowed to; a missing part narrows nothing.
@@ -7,8 +8,8 @@ export interface BookFilter {
    files?: string | undefined
 }
 
-export const FILE_FILTERS: { id: string; name: string; fits: (book: Card) => boolean }[] = [
-   { id: 'text', name: 'Есть текст', fits: (book) => book.hasText },
-   { id: 'audio', name: 'Есть аудио', fits: (book) => book.hasAudio },
-   { id: 'none', name: 'Нет файлов', fits: (book) => !book.hasText && !book.hasAudio },
+export const FILE_FILTERS: { id: string; name: MessageKey; fits: (book: Card) => boolean }[] = [
+   { id: 'text', name: 'book.hasText', fits: (book) => book.hasText },
+   { id: 'audio', name: 'book.hasAudio', fits: (book) => book.hasAudio },
+   { id: 'none', name: 'book.noFiles', fits: (book) => !book.hasText && !book.hasAudio },
 ]

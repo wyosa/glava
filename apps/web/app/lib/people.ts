@@ -1,11 +1,5 @@
 import type { AuthorRole } from '#shared/books'
 
-export const authorRoleNames: Record<AuthorRole, string> = {
-   author: 'Автор',
-   translator: 'Перевод',
-   narrator: 'Читает',
-}
-
 // authorNames leaves out who only translated the book or reads it aloud.
 export const authorNames = (authors: { name: string; role: AuthorRole }[]): string =>
    authors

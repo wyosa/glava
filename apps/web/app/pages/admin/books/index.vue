@@ -13,6 +13,7 @@ import { useBookList } from '~/composables/useBooks'
 import { useFind } from '~/composables/useFind'
 import { FILE_FILTERS } from '~/lib/bookFilter'
 import { count } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 const route = useRoute()
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
@@ -46,17 +47,17 @@ const filtersOpen = ref(false)
 
 <template>
    <div class="md:flex md:items-start md:gap-8 lg:gap-10">
-      <h1 class="sr-only">Книги</h1>
+      <h1 class="sr-only">{{ t('words.books') }}</h1>
       <!-- On a computer the menu stays beside the grid and scrolls by itself; its end comes out from under the player. -->
       <aside
-         aria-label="Поиск и фильтры"
+         :aria-label="t('admin.searchAndFilters')"
          class="mb-6 md:sticky md:top-18 md:-mx-1 md:mb-0 md:max-h-[calc(100dvh-4.5rem)] md:w-58 md:shrink-0 md:overflow-y-auto md:overscroll-contain md:px-1 md:pt-1 md:pb-48 md:[scrollbar-width:none] lg:w-66"
       >
-         <AppSearch v-model="typed" label="Найти книгу" />
+         <AppSearch v-model="typed" :label="t('admin.findBook')" />
          <div class="mt-3 flex gap-2">
-            <AppButton class="flex-1" @click="newOpen = true"><IconPlus />Добавить</AppButton>
+            <AppButton class="flex-1" @click="newOpen = true"><IconPlus />{{ t('common.add') }}</AppButton>
             <AppButton variant="soft" class="flex-1 md:hidden" @click="filtersOpen = true">
-               <IconAdjustmentsHorizontal />Фильтры<template v-if="picked > 0">, {{ picked }}</template>
+               <IconAdjustmentsHorizontal />{{ t('admin.filters') }}<template v-if="picked > 0">, {{ picked }}</template>
             </AppButton>
          </div>
          <BookFilters v-model="filter" :is-whole="isWhole" class="mt-5 max-md:hidden" @reset="show({})" />
@@ -65,23 +66,18 @@ const filtersOpen = ref(false)
       <div class="min-w-0 flex-1 md:pt-1">
          <AppLoading v-if="!books" :error="error" @retry="refetch()" />
          <BookGrid v-else-if="books.length > 0" :books="books" editing />
-         <AppEmpty
-            v-else-if="isWhole"
-            :icon="IconBooks"
-            title="Книг пока нет"
-            text="Добавьте первую, затем загрузите к ней EPUB или аудио"
-         />
-         <AppEmpty v-else :icon="IconMoodEmpty" title="Ничего не нашлось" text="Проверьте название или уберите фильтры">
-            <AppButton variant="soft" @click="show({})">Показать все книги</AppButton>
+         <AppEmpty v-else-if="isWhole" :icon="IconBooks" :title="t('common.noBooks')" :text="t('admin.noBooksText')" />
+         <AppEmpty v-else :icon="IconMoodEmpty" :title="t('common.nothingFound')" :text="t('admin.checkFilters')">
+            <AppButton variant="soft" @click="show({})">{{ t('admin.showAllBooks') }}</AppButton>
          </AppEmpty>
       </div>
 
-      <AppSheet v-model:open="filtersOpen" title="Фильтры">
+      <AppSheet v-model:open="filtersOpen" :title="t('admin.filters')">
          <BookFilters v-model="filter" :is-whole="isWhole" class="-mx-3" @reset="show({})" />
          <!-- The shadow hides the rows that pass under the button down to the edge of the sheet. -->
          <div class="sticky bottom-0 bg-white pt-3 shadow-[0_3rem_0_white]">
             <AppButton size="lg" class="w-full" @click="filtersOpen = false">
-               {{ books?.length ? `Показать ${count(books.length, 'книгу', 'книги', 'книг')}` : 'Закрыть' }}
+               {{ books?.length ? count(books.length, 'admin.showBooks') : t('common.close') }}
             </AppButton>
          </div>
       </AppSheet>

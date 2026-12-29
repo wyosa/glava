@@ -13,7 +13,7 @@ import { bookPath, imagePath, saveImage, uploadPath } from './disk'
 import { cutMoving, takeMoving } from './moving'
 import { sendFile } from './send'
 import { deleteFile } from './service'
-import { findFile } from './store'
+import { findFile, setFileTitle } from './store'
 import { uploads } from './uploads'
 
 const staff = allow('admin', 'editor')
@@ -25,7 +25,7 @@ export const files = new Hono<SignedIn>()
    .post('/images', allow(), async (c) => {
       const path = await saveImage(new Uint8Array(await c.req.arrayBuffer()))
       if (path === undefined) {
-         throw refusal(400, 'Подойдёт картинка JPEG, PNG или WebP до 10 МБ')
+         throw refusal(400, 'pictureUnfit')
       }
       return c.json({ path })
    })
@@ -33,7 +33,7 @@ export const files = new Hono<SignedIn>()
    .post('/moving', allow(), async (c) => {
       const size = Number(c.req.header('content-length'))
       if (!(size <= MAX_MOVING)) {
-         throw refusal(400, 'Подойдёт файл до 100 МБ')
+         throw refusal(400, 'movingTooBig')
       }
       const upload = uploadPath(newId())
       try {
@@ -47,7 +47,7 @@ export const files = new Hono<SignedIn>()
       const { source, crop, field } = c.req.valid('json')
       const path = imagePath(basename(source))
       if (!(await Bun.file(path).exists())) {
-         throw refusal(404, 'Этого файла уже нет. Загрузите его ещё раз')
+         throw refusal(404, 'fileGone')
       }
       return c.json({ path: await cutMoving(path, crop, field) })
    })
@@ -61,6 +61,11 @@ export const files = new Hono<SignedIn>()
          'cache-control': 'private, max-age=31536000',
          'content-disposition': `${c.req.query('download') === undefined ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
       })
+   })
+   .put('/files/:id', staff, zValidator('json', z.object({ title: z.string().trim().max(200) })), (c) => {
+      const { id } = found(findFile(c.req.param('id')))
+      setFileTitle(id, c.req.valid('json').title || null)
+      return c.json({})
    })
    .delete('/files/:id', staff, (c) => {
       deleteFile(found(findFile(c.req.param('id'))))

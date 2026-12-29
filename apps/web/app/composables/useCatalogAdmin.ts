@@ -5,6 +5,7 @@ import { useMutation, useQuery } from '@pinia/colada'
 import { parseResponse } from 'hono/client'
 import { useRefreshBooks } from '~/composables/useBooks'
 import { api } from '~/lib/api'
+import { locale } from '~/lib/i18n'
 
 type AuthorForm = InferRequestType<(typeof api.authors)[':id']['$put']>['json']
 
@@ -31,8 +32,14 @@ export function useBookEditing() {
       mutation: async (id: string) => parseResponse(api.files[':id'].$delete({ param: { id } })),
       onSettled,
    })
-   const suggest = async (id: string) => parseResponse(api.editor.books[':id'].suggest.$post({ param: { id } }))
-   return { create, save, remove, removeFile, suggest }
+   const { mutateAsync: renameFile } = useMutation({
+      mutation: async ({ id, title }: { id: string; title: string }) =>
+         parseResponse(api.files[':id'].$put({ param: { id }, json: { title } })),
+      onSettled,
+   })
+   const suggest = async (id: string, { title, authors }: BookDraft) =>
+      parseResponse(api.editor.books[':id'].suggest.$post({ param: { id }, json: { title, authors, locale: locale.value } }))
+   return { create, save, remove, removeFile, renameFile, suggest }
 }
 
 export function useAuthorEditing(id: MaybeRefOrGetter<string>) {

@@ -8,6 +8,7 @@ import PageCount from '~/components/reader/PageCount.vue'
 import PageSlider from '~/components/reader/PageSlider.vue'
 import AppIconButton from '~/components/ui/AppIconButton.vue'
 import { chapterAt, restText } from '~/lib/bookPages'
+import { t } from '~/lib/i18n'
 
 const { pages, screen, passed, jump } = defineProps<{
    book: Book
@@ -35,7 +36,7 @@ async function commit(to: number): Promise<void> {
    >
       <button type="button" class="flex h-10 w-full items-center gap-3 text-sm md:hidden" @click="$emit('toc')">
          <IconList class="shrink-0" />
-         <span class="flex-1 truncate text-left">{{ chapterAt(pages, shown)?.title ?? 'Оглавление' }}</span>
+         <span class="flex-1 truncate text-left">{{ chapterAt(pages, shown)?.title ?? t('reader.contents') }}</span>
          <span v-if="pages.isExact" class="shrink-0 text-xs tabular-nums opacity-60">{{ restText(pages, shown) }}</span>
       </button>
       <PageSlider
@@ -47,7 +48,7 @@ async function commit(to: number): Promise<void> {
       />
       <PageCount :pages="pages" :screen="shown" class="h-5" />
       <div class="mt-2 grid grid-cols-[1fr_auto_1fr] items-center md:hidden">
-         <AppIconButton label="Настройки чтения" class="-ml-2" @click="$emit('look')"><IconSettings /></AppIconButton>
+         <AppIconButton :label="t('reader.look')" class="-ml-2" @click="$emit('look')"><IconSettings /></AppIconButton>
          <ListenButton :book="book" class="col-start-2" @listen="$emit('listen')" />
          <FullscreenButton class="col-start-3 -mr-2 justify-self-end" />
       </div>

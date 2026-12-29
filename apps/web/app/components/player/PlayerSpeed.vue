@@ -4,6 +4,7 @@ import AppIconButton from '~/components/ui/AppIconButton.vue'
 import AppSlider from '~/components/ui/AppSlider.vue'
 import { usePlayer } from '~/composables/usePlayer'
 import { speedText } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 const player = usePlayer()
 
@@ -22,7 +23,7 @@ function change(by: number): void {
    <div class="w-80 max-w-full">
       <p class="text-center text-lg font-bold tabular-nums">{{ speedText(player.speed, 2) }}</p>
       <div class="mt-2 flex items-center gap-4">
-         <AppIconButton label="Медленнее" class="bg-surface" :disabled="player.speed <= MIN" @click="change(-STEP)">
+         <AppIconButton :label="t('player.slower')" class="bg-surface" :disabled="player.speed <= MIN" @click="change(-STEP)">
             <IconMinus class="size-5" />
          </AppIconButton>
          <AppSlider
@@ -30,11 +31,11 @@ function change(by: number): void {
             :min="MIN"
             :max="MAX"
             :step="STEP"
-            label="Скорость"
+            :label="t('player.speed')"
             :text="speedText(player.speed)"
             @move="player.setSpeed"
          />
-         <AppIconButton label="Быстрее" class="bg-surface" :disabled="player.speed >= MAX" @click="change(STEP)">
+         <AppIconButton :label="t('player.faster')" class="bg-surface" :disabled="player.speed >= MAX" @click="change(STEP)">
             <IconPlus class="size-5" />
          </AppIconButton>
       </div>

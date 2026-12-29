@@ -38,6 +38,10 @@ const ALIKE = 0.15
 const AHEAD = 0.02
 const SHORTEST_TEXT = 8
 const CONTEXT = 300
+// An edition that has fewer of the chapters than this is no guide to the recording, however close its words are.
+const MOST_CHAPTERS = 0.8
+// Where two texts meet in the recording is known this well, in phrases.
+const NEAR = 40
 
 // «Глава вторая» and «Часть 2» are announcements, «Глава семьи встал» and «Вторник» are not.
 const PART = /^(?:глава|часть|книга|том|раздел|part|book)$/
@@ -159,6 +163,10 @@ export function align(book: Set<string>[], speech: Set<string>[], weight: (root:
    return pairs.reverse()
 }
 
+// A chapter called only by its number gets the word in the language of its text.
+const numbered = ({ title, text }: Section) =>
+   `${/\p{Script=Cyrillic}/u.test(text) ? 'Глава' : 'Chapter'} ${title.replace('.', '')}`
+
 // In the contents «Часть первая» often leads to a page with nothing but these words. They go to the chapter after them,
 // unless there is one such line for the whole book: that is its title.
 function readable(sections: Section[]): Section[] {
@@ -167,7 +175,7 @@ function readable(sections: Section[]): Section[] {
    let heading = ''
    sections.forEach((section, i) => {
       if (rootsOf(section.text).length >= SHORTEST_TEXT) {
-         const title = /^(?:\d+|[IVXLC]+)\.?$/.test(section.title) ? `Глава ${section.title.replace('.', '')}` : section.title
+         const title = /^(?:\d+|[IVXLC]+)\.?$/.test(section.title) ? numbered(section) : section.title
          ready.push({ ...section, title: heading === '' ? title : `${heading}. ${title}` })
          heading = ''
       } else if (isParent(i) && sections.some(({ depth }, other) => other !== i && depth === section.depth && isParent(other))) {
@@ -198,9 +206,17 @@ export function withAnnouncement(phrases: Phrase[], phrase: number): number {
    return phrase
 }
 
+interface Matched {
+   matches: Match[]
+   // The first phrase after everything the text and the recording share.
+   next: number
+   // How much the words around the borders agree: more in the text that was read aloud than in another translation.
+   likeness: number
+}
+
 // matchChapters finds where the chapters of the text begin in the recording. Nobody has to say «Глава вторая» for that,
-// and the two may be different translations. next is the first phrase after everything the text and the recording share.
-export function matchChapters(sections: Section[], phrases: Phrase[]): { matches: Match[]; next: number } {
+// and the two may be different translations.
+function matchChapters(sections: Section[], phrases: Phrase[]): Matched {
    const chapters = readable(sections)
    const book = new Words(chapters)
    const speech = new Words(phrases)
@@ -209,7 +225,7 @@ export function matchChapters(sections: Section[], phrases: Phrase[]): { matches
    const pairs = align(cut(book.roots, size), cut(speech.roots, size), weight)
    const [first, last] = [pairs[0], pairs.at(-1)]
    if (first === undefined || last === undefined) {
-      return { matches: [], next: 0 }
+      return { matches: [], next: 0, likeness: 0 }
    }
 
    // A border is where the words of the old chapter end and those of the new one begin.
@@ -239,6 +255,7 @@ export function matchChapters(sections: Section[], phrases: Phrase[]): { matches
 
    const isRead = (start: number) => start / size >= first[0] - REACH && start / size <= last[0] + REACH
    let previous = -1
+   let begins = 0
    const matches = chapters.flatMap(({ title, text }, i): Match[] => {
       const start = book.starts[i] ?? 0
       const options = isRead(start) ? findBorder(start) : []
@@ -247,11 +264,36 @@ export function matchChapters(sections: Section[], phrases: Phrase[]): { matches
          return []
       }
       previous = found.phrase
+      begins += found.begins
       const second = options.find(({ phrase }) => phrase !== found.phrase)
       const isSure = found.begins >= ALIKE && found.score - (second?.score ?? 0) >= AHEAD
       const before = chapters[i - 1]?.text.slice(-CONTEXT) ?? ''
       return [{ title, phrase: found.phrase, isSure, before, after: text.slice(0, CONTEXT) }]
    })
    const end = speech.starts.findIndex((start) => start >= (last[1] + 1) * size)
-   return { matches, next: end === -1 ? phrases.length : end }
+   return { matches, next: end === -1 ? phrases.length : end, likeness: begins / Math.max(1, matches.length) }
+}
+
+// matchEditions matches the recording with every text of its book and trusts the closest one: with the text that was read
+// aloud hardly a chapter is uncertain. Another text adds only what lies outside of that one, as a second volume does.
+export function matchEditions(editions: Section[][], phrases: Phrase[]): Matched & { contents: Section[] } {
+   const matched = editions.map((contents) => ({ contents, ...matchChapters(contents, phrases) }))
+   const most = Math.max(0, ...matched.map(({ matches }) => matches.length))
+   const isGuide = ({ matches }: Matched) => matches.length >= most * MOST_CHAPTERS
+   const [closest, ...others] = matched.sort((a, b) => Number(isGuide(b)) - Number(isGuide(a)) || b.likeness - a.likeness)
+   if (closest === undefined) {
+      return { contents: [], matches: [], next: 0, likeness: 0 }
+   }
+   return others.reduce((all, { matches, next }) => {
+      const first = all.matches[0]?.phrase ?? Infinity
+      const last = all.matches.at(-1)?.phrase ?? -1
+      const added = matches.filter(({ phrase }) => phrase < first - NEAR || (phrase > last + NEAR && phrase >= all.next - NEAR))
+      return added.length === 0
+         ? all
+         : {
+              ...all,
+              matches: [...all.matches, ...added].sort((a, b) => a.phrase - b.phrase),
+              next: Math.max(all.next, next),
+           }
+   }, closest)
 }

@@ -4,6 +4,7 @@ import { IconZoomIn, IconZoomOut } from '@tabler/icons-vue'
 import { useElementSize, useEventListener } from '@vueuse/core'
 import AppIconButton from '~/components/ui/AppIconButton.vue'
 import { clock } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 // A window onto the recording: span is how much of it is seen, from is where it starts.
 // A strip as long as the book at this scale would be millions of pixels wide, so only the seen part is drawn.
@@ -120,12 +121,14 @@ watch(
 <template>
    <div class="rounded-2xl border border-line p-3">
       <div class="flex items-center justify-between">
-         <span class="px-1 text-sm text-muted tabular-nums">{{ clock(position) }} из {{ clock(duration) }}</span>
+         <span class="px-1 text-sm text-muted tabular-nums">{{
+            t('chapterEditor.timeOf', { time: clock(position), total: clock(duration) })
+         }}</span>
          <div class="flex">
-            <AppIconButton label="Дальше" :disabled="span >= duration" @click="zoom(ZOOM)"
+            <AppIconButton :label="t('chapterEditor.zoomOut')" :disabled="span >= duration" @click="zoom(ZOOM)"
                ><IconZoomOut class="size-5"
             /></AppIconButton>
-            <AppIconButton label="Ближе" :disabled="span <= SMALLEST_SPAN" @click="zoom(1 / ZOOM)"
+            <AppIconButton :label="t('chapterEditor.zoomIn')" :disabled="span <= SMALLEST_SPAN" @click="zoom(1 / ZOOM)"
                ><IconZoomIn class="size-5"
             /></AppIconButton>
          </div>
@@ -169,6 +172,6 @@ watch(
             :style="{ left: place(position) }"
          />
       </div>
-      <p class="mt-2 px-1 text-xs text-muted">Нажмите на шкалу, чтобы слушать с этого места. Метку главы можно передвинуть</p>
+      <p class="mt-2 px-1 text-xs text-muted">{{ t('chapterEditor.timelineHint') }}</p>
    </div>
 </template>

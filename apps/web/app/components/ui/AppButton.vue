@@ -3,7 +3,7 @@ import { IconLoader2 } from '@tabler/icons-vue'
 import { cn } from '~/lib/cn'
 
 const props = defineProps<{
-   variant?: 'primary' | 'soft' | 'plain' | 'danger' | 'glass'
+   variant?: 'primary' | 'soft' | 'plain' | 'danger'
    size?: 'lg' | 'md'
    busy?: boolean
    disabled?: boolean
@@ -17,8 +17,6 @@ const variants = {
    soft: 'bg-soft text-primary hover:bg-soft/70',
    plain: 'text-muted hover:text-ink',
    danger: 'bg-danger/8 text-danger hover:bg-danger/14',
-   // Over a picture.
-   glass: 'glass bg-white/85 text-ink hover:bg-white',
 }
 const sizes = {
    lg: 'h-14 rounded-2xl px-6 text-base',

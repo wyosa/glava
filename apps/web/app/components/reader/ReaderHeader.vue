@@ -11,6 +11,7 @@ import LookForm from '~/components/reader/LookForm.vue'
 import TocList from '~/components/reader/TocList.vue'
 import AppIconButton from '~/components/ui/AppIconButton.vue'
 import AppPopover from '~/components/ui/AppPopover.vue'
+import { t } from '~/lib/i18n'
 import { authorNames } from '~/lib/people'
 
 const { book } = defineProps<{
@@ -42,12 +43,12 @@ function openChapter(chapter: string): void {
    <header
       class="flex items-center gap-2 rounded-b-2xl bg-panel pt-[calc(env(safe-area-inset-top)+0.5rem)] pr-[max(0.5rem,env(safe-area-inset-right))] pb-2.5 pl-[max(0.5rem,env(safe-area-inset-left))] shadow-float md:px-[max(1rem,env(safe-area-inset-left))]"
    >
-      <AppIconButton label="Назад к книге" class="size-11" @click="$emit('back')"><IconChevronLeft /></AppIconButton>
+      <AppIconButton :label="t('reader.toBook')" class="size-11" @click="$emit('back')"><IconChevronLeft /></AppIconButton>
       <div class="min-w-0 flex-1">
          <h1 class="truncate font-semibold">{{ book?.title }}</h1>
          <p class="truncate text-sm opacity-60">{{ authorNames(book?.authors ?? []) }}</p>
       </div>
-      <AppIconButton v-if="read" label="Поиск по книге" class="size-11 md:hidden" @click="$emit('search')"
+      <AppIconButton v-if="read" :label="t('reader.search')" class="size-11 md:hidden" @click="$emit('search')"
          ><IconSearch
       /></AppIconButton>
       <!-- A phone has these under the text, near the thumb. -->
@@ -56,25 +57,25 @@ function openChapter(chapter: string): void {
          <AppPopover
             v-if="read"
             v-model:open="searchOpen"
-            label="Поиск по книге"
+            :label="t('reader.search')"
             large
             class="z-40 max-h-[min(40rem,var(--reka-popover-content-available-height))] w-96"
          >
-            <AppIconButton label="Поиск по книге" class="data-[state=open]:bg-current/10"><IconSearch /></AppIconButton>
+            <AppIconButton :label="t('reader.search')" class="data-[state=open]:bg-current/10"><IconSearch /></AppIconButton>
             <template #content><BookSearch v-model="query" :read="read" @open="find" /></template>
          </AppPopover>
          <AppPopover
             v-model:open="tocOpen"
-            label="Оглавление"
+            :label="t('reader.contents')"
             large
             class="z-40 max-h-[min(36rem,var(--reka-popover-content-available-height))] w-80"
          >
-            <AppIconButton label="Оглавление" class="data-[state=open]:bg-current/10"><IconList /></AppIconButton>
+            <AppIconButton :label="t('reader.contents')" class="data-[state=open]:bg-current/10"><IconList /></AppIconButton>
             <template #content><TocList :items="toc" :current="chapter" @open="openChapter" /></template>
          </AppPopover>
          <!-- Under the list of fonts, which opens from the settings. -->
-         <AppPopover label="Настройки чтения" large class="z-40 w-96">
-            <AppIconButton label="Настройки чтения" class="data-[state=open]:bg-current/10"><IconSettings /></AppIconButton>
+         <AppPopover :label="t('reader.look')" large class="z-40 w-96">
+            <AppIconButton :label="t('reader.look')" class="data-[state=open]:bg-current/10"><IconSettings /></AppIconButton>
             <template #content><LookForm v-model="look" /></template>
          </AppPopover>
          <FullscreenButton />

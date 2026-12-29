@@ -10,6 +10,7 @@ import AppIconButton from '~/components/ui/AppIconButton.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { usePlayer } from '~/composables/usePlayer'
 import { duration } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 // The player over the whole screen of a phone.
 defineProps<{ book: Book; authors: string }>()
@@ -28,7 +29,7 @@ useHead({ meta: () => (open.value ? [{ name: 'theme-color', content: '#e6eef9' }
             class="sheet fixed inset-0 z-40 flex flex-col bg-linear-to-b from-soft to-white px-6 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))] outline-none md:hidden"
          >
             <DialogClose as-child>
-               <AppIconButton label="Свернуть" class="-ml-2"><IconChevronDown class="size-7" /></AppIconButton>
+               <AppIconButton :label="t('player.fold')" class="-ml-2"><IconChevronDown class="size-7" /></AppIconButton>
             </DialogClose>
             <!-- On a low screen the width follows the height that is left, so that the book fits whole. -->
             <div class="@container-size my-4 flex min-h-0 flex-1 items-center justify-center">
@@ -40,7 +41,9 @@ useHead({ meta: () => (open.value ? [{ name: 'theme-color', content: '#e6eef9' }
                <p class="truncate text-sm text-muted">{{ authors }}</p>
             </div>
             <PlayerSlider class="mt-5" />
-            <p class="text-center text-xs text-muted">До конца книги {{ duration(player.duration - player.position) }}</p>
+            <p class="text-center text-xs text-muted">
+               {{ t('player.bookLeft', { time: duration(player.duration - player.position) }) }}
+            </p>
             <AppRefusal :text="player.error" class="mt-3" />
             <PlayerControls large class="my-5" />
             <PlayerTools @list="$emit('list')" />

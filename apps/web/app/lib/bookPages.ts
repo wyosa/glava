@@ -1,6 +1,7 @@
 import type { Book, Paginator, TocItem } from 'foliate-js/view.js'
 import type { LetterSpan } from '../../shared/links'
-import { count } from './format'
+import { t } from '~/lib/i18n'
+import { count, numberText } from './format'
 
 interface Chapter {
    title: string
@@ -67,11 +68,11 @@ export const chapterAt = ({ chapters }: BookPages, screen: number) => chapters.f
 // pageText is what stands on the page: «57», or «57–58» when two are open.
 export function pageText({ columns }: BookPages, screen: number): string {
    const first = screen * columns + 1
-   return Array.from({ length: columns }, (_, i) => (first + i).toLocaleString('ru')).join('–')
+   return Array.from({ length: columns }, (_, i) => numberText(first + i)).join('–')
 }
 
 export function placeText(pages: BookPages, screen: number): string {
-   return `${pageText(pages, screen)} из ${(screensOf(pages) * pages.columns).toLocaleString('ru')}`
+   return t('reader.pageOf', { page: pageText(pages, screen), total: numberText(screensOf(pages) * pages.columns) })
 }
 
 export function restText(pages: BookPages, screen: number): string {
@@ -80,11 +81,12 @@ export function restText(pages: BookPages, screen: number): string {
    }
    const end = pages.chapters.find(({ start }) => start > screen)?.start ?? screensOf(pages)
    const rest = (end - 1 - screen) * pages.columns
-   return rest === 0 ? 'Конец главы' : `Ещё ${count(rest, 'страница', 'страницы', 'страниц')} в главе`
+   return rest === 0 ? t('reader.chapterEnd') : count(rest, 'reader.pagesLeft')
 }
 
 // A chapter is often called only by its number, and alone beside a page it reads as another page.
-const titleOf = (label: string) => (/^(?:\d+|[IVXLC]+)\.?$/.test(label) ? `Глава ${label.replace('.', '')}` : label)
+const titleOf = (label: string) =>
+   /^(?:\d+|[IVXLC]+)\.?$/.test(label) ? t('chapters.numbered', { n: label.replace('.', '') }) : label
 
 const linesOf = (items: TocItem[], depth = 0): { label: string; href: string | null; depth: number }[] =>
    items.flatMap(({ label, href, subitems }) => [

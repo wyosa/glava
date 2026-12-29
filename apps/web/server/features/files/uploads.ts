@@ -12,10 +12,10 @@ export const uploads = new Server({
    datastore: new FileStore({ directory: uploadsFolder, expirationPeriodInMilliseconds: UPLOAD_LIFE }),
    onUploadCreate: async (_request, { metadata }) => {
       if (!hasBook(metadata?.bookId ?? '')) {
-         throw refuseUpload('Книги уже нет')
+         throw refuseUpload('bookGone')
       }
       if (fileTypeOf(metadata?.name ?? '') === undefined) {
-         throw refuseUpload('Подходят EPUB, MP3, M4A, M4B и AAC')
+         throw refuseUpload('fileTypeUnfit')
       }
       return Promise.resolve({})
    },

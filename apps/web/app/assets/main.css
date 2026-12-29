@@ -102,7 +102,7 @@
    /* A window at a button grows out of that button. The shadow follows the pointer too, and a thin line around both keeps
       them apart from a panel of the same colour. */
    .popover {
-      transform-origin: var(--reka-popover-content-transform-origin);
+      transform-origin: var(--reka-popper-transform-origin);
       filter: drop-shadow(0 0 1px color-mix(in srgb, var(--color-page-ink) 40%, transparent))
          drop-shadow(0 8px 20px rgb(20 24 46 / 0.18));
    }

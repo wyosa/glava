@@ -1,5 +1,6 @@
+import { writeReason } from './core/errors'
 import { findChapters } from './features/chapters/find'
-import { findUnlinked, linkBook, requeueInterrupted, takeJob, updateJob } from './features/chapters/service'
+import { findUnlinked, linkBook, linkText, requeueInterrupted, takeJob, updateJob } from './features/chapters/service'
 import { transcribe } from './features/chapters/transcribe'
 
 const IDLE = 3000
@@ -8,9 +9,9 @@ const ATTEMPTS = 3
 
 // A book may get another EPUB long after its audio was recognized: its phrases are then looked for anew.
 async function linkNext(): Promise<void> {
-   const bookId = findUnlinked()
-   if (bookId !== undefined) {
-      await linkBook(bookId)
+   const unlinked = findUnlinked()
+   if (unlinked !== undefined) {
+      await linkText(unlinked)
    }
 }
 
@@ -38,7 +39,7 @@ async function work(): Promise<never> {
          updateJob(job.id, {
             status: attempts < ATTEMPTS ? 'queued' : 'failed',
             attempts,
-            error: error instanceof Error ? error.message : String(error),
+            error: writeReason(error),
          })
          await Bun.sleep(AFTER_FAILURE)
       }

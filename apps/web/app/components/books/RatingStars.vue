@@ -2,6 +2,7 @@
 import { IconStar, IconStarFilled } from '@tabler/icons-vue'
 import { RATING } from '#shared/books'
 import { decimal } from '~/lib/format'
+import { t } from '~/lib/i18n'
 
 defineProps<{ value: number | null }>()
 // The same rating again takes it off.
@@ -16,7 +17,7 @@ defineEmits<{ rate: [number | null] }>()
       :step="RATING.step"
       clearable
       hoverable
-      aria-label="Ваша оценка"
+      :aria-label="t('book.yourRating')"
       class="flex"
       @update:model-value="$emit('rate', $event === 0 ? null : $event)"
    >
@@ -34,7 +35,7 @@ defineEmits<{ rate: [number | null] }>()
             v-for="step in steps"
             :key="step"
             :step="step"
-            :aria-label="`Оценка ${decimal(step)}`"
+            :aria-label="t('book.rate', { value: decimal(step) })"
             class="group absolute inset-0 grid place-items-center text-accent outline-none"
             :class="step < star && 'z-1 [clip-path:inset(0_50%_0_0)]'"
          >

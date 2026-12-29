@@ -3,12 +3,12 @@ import { and, eq } from 'drizzle-orm'
 import { plain } from '../../../shared/books'
 import { found } from '../../core/errors'
 import { books } from '../../core/schema'
+import { readProgress } from '../library/service'
 import { byAuthor, findCards, inGenre, listCards, listSeriesCards, writtenBy } from './cards'
 import {
    countRatings,
    findAuthor,
    findBook,
-   findOwnProgress,
    findSeries,
    listBookAuthors,
    listBookFiles,
@@ -48,7 +48,7 @@ export function readBook(userId: string, id: string) {
       rating: card?.rating ?? null,
       ratings: countRatings(id),
       ownRating: card?.ownRating ?? null,
-      progress: findOwnProgress(userId, id) ?? null,
+      progress: readProgress(userId, id),
       // All the books of the series, this one too: the page shows its place among them.
       inSeries,
       more:

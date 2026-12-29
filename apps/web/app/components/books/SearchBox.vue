@@ -4,6 +4,7 @@ import { onClickOutside, refDebounced } from '@vueuse/core'
 import { plain } from '#shared/books'
 import BookRow from '~/components/books/BookRow.vue'
 import { useBookList } from '~/composables/useBooks'
+import { t } from '~/lib/i18n'
 
 const SHOWN = 6
 
@@ -104,10 +105,10 @@ async function clear(): Promise<void> {
                v-model="query"
                type="search"
                enterkeyhint="search"
-               placeholder="Название или автор"
+               :placeholder="t('home.searchHint')"
                autocomplete="off"
                role="combobox"
-               aria-label="Поиск книг"
+               :aria-label="t('home.search')"
                aria-autocomplete="list"
                :aria-expanded="showsList"
                :aria-controls="listId"
@@ -122,14 +123,14 @@ async function clear(): Promise<void> {
                v-if="query"
                type="button"
                class="grid size-10 place-items-center text-muted"
-               aria-label="Очистить"
+               :aria-label="t('common.clear')"
                @click="clear"
             >
                <IconX class="size-5" />
             </button>
          </div>
          <div v-if="showsList" class="px-1.5 pb-1.5">
-            <div :id="listId" role="listbox" aria-label="Найденные книги">
+            <div :id="listId" role="listbox" :aria-label="t('home.found')">
                <NuxtLink
                   v-for="(book, index) in shown"
                   :id="`${listId}-${index}`"
@@ -149,9 +150,11 @@ async function clear(): Promise<void> {
                class="h-11 w-full rounded-2xl pr-2 pl-16.5 text-left text-[15px] font-medium text-primary hover:bg-surface md:rounded-lg"
                @click="showAll"
             >
-               Показать все, {{ books.length }}
+               {{ t('common.showAllCount', { n: books.length }) }}
             </button>
-            <p v-if="books?.length === 0 && !isPlaceholderData" class="py-2 pr-2 pl-16.5 text-muted">Ничего не нашлось</p>
+            <p v-if="books?.length === 0 && !isPlaceholderData" class="py-2 pr-2 pl-16.5 text-muted">
+               {{ t('common.nothingFound') }}
+            </p>
          </div>
       </div>
    </form>

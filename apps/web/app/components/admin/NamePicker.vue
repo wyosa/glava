@@ -5,6 +5,7 @@ import PickerCard from '~/components/admin/PickerCard.vue'
 import PickerItem from '~/components/admin/PickerItem.vue'
 import AppAvatar from '~/components/ui/AppAvatar.vue'
 import { count } from '~/lib/format'
+import { t } from '~/lib/i18n'
 import { matching } from '~/lib/matching'
 
 // One name of a book: picked from the known ones, or a new one typed into the same field.
@@ -73,14 +74,14 @@ function enter(event: KeyboardEvent): void {
             <AutocompleteCancel
                v-if="name && !required"
                class="grid size-9 shrink-0 place-items-center text-muted"
-               aria-label="Очистить"
+               :aria-label="t('common.clear')"
             >
                <IconX class="size-5" />
             </AutocompleteCancel>
             <AutocompleteTrigger
                class="grid size-9 shrink-0 place-items-center text-muted"
                :class="person && 'max-sm:hidden'"
-               :aria-label="person ? 'Показать всех' : 'Показать все'"
+               :aria-label="person ? t('bookForm.showEverybody') : t('common.showAll')"
             >
                <IconChevronDown class="size-5 transition-transform" :class="open && 'rotate-180'" />
             </AutocompleteTrigger>
@@ -91,7 +92,7 @@ function enter(event: KeyboardEvent): void {
                :key="row.id"
                :value="valueOf(row.name)"
                :name="row.name"
-               :note="count(row.books, 'книга', 'книги', 'книг')"
+               :note="count(row.books, 'count.books')"
                :person="person"
                :photo="row.photo"
             />
