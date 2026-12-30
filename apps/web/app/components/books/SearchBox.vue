@@ -3,19 +3,25 @@ import { IconSearch, IconX } from '@tabler/icons-vue'
 import { onClickOutside, refDebounced } from '@vueuse/core'
 import { plain } from '#shared/books'
 import BookRow from '~/components/books/BookRow.vue'
+import AppAvatar from '~/components/ui/AppAvatar.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
-import { useBookList } from '~/composables/useBooks'
-import { numberText } from '~/lib/format'
+import { useAuthors, useBookList } from '~/composables/useBooks'
+import { count, numberText } from '~/lib/format'
 import { t } from '~/lib/i18n'
+import { startingWith } from '~/lib/matching'
 
-const SHOWN = 6
+const BOOKS = 6
+const AUTHORS = 3
+// The row between the books and the authors that leads to the grid. The others go by the id of what they show.
+const ALL = 'all'
 
 const route = useRoute()
 const query = ref('')
 const isOpen = ref(false)
 // The row chosen with the arrows; the focus itself stays in the field.
-const active = ref(-1)
+const active = ref<string>()
 const form = useTemplateRef('form')
+const list = useTemplateRef<HTMLElement>('list')
 const listId = useId()
 
 // The box holds only what a person has typed in it, never the words of the address or of the typing over the grid.
@@ -36,11 +42,34 @@ const { books, total, error, refetch, isPlaceholderData } = useBookList(
    () => isOpen.value && settled.value.trim() !== '',
 )
 const showsList = computed(() => isOpen.value && query.value.trim() !== '' && (books.value !== undefined || error.value !== null))
-const shown = computed(() => (showsList.value ? (books.value?.slice(0, SHOWN) ?? []) : []))
+const shown = computed(() => (showsList.value ? (books.value?.slice(0, BOOKS) ?? []) : []))
+const hasMore = computed(() => showsList.value && (total.value ?? 0) > BOOKS)
 
-watch([shown, query], () => {
-   active.value = -1
+const { data: people } = useAuthors(isOpen)
+type Author = NonNullable<typeof people.value>[number]
+// Without those who only translate or read aloud: the search does not find books by them either. While the next books load,
+// the names stay with the ones before, or the list would jump twice.
+const authors = computed((before?: Author[]): Author[] =>
+   isPlaceholderData.value
+      ? (before ?? [])
+      : startingWith(people.value ?? [], settled.value)
+           .filter(({ written }) => written > 0)
+           .slice(0, AUTHORS),
+)
+
+// What the arrows go through, from top to bottom.
+const rows = computed(() =>
+   showsList.value
+      ? [...shown.value.map(({ id }) => id), ...(hasMore.value ? [ALL] : []), ...authors.value.map(({ id }) => id)]
+      : [],
+)
+const idOf = (id: string) => `${listId}-${id}`
+const row = 'rounded-2xl hover:bg-surface aria-selected:bg-soft md:rounded-lg'
+
+watch([rows, query], () => {
+   active.value = undefined
 })
+watch(query, () => list.value?.scrollTo(0, 0))
 
 onClickOutside(form, () => {
    isOpen.value = false
@@ -56,16 +85,27 @@ function leave({ currentTarget, relatedTarget }: FocusEvent): void {
 // One step past either end is the field itself, with no row chosen.
 function move(step: 1 | -1): void {
    isOpen.value = true
-   const places = shown.value.length + 1
-   active.value = ((active.value + 1 + step + places) % places) - 1
+   const places = rows.value.length + 1
+   const place = active.value === undefined ? 0 : rows.value.indexOf(active.value) + 1
+   active.value = rows.value[((place + step + places) % places) - 1]
+   if (active.value !== undefined) {
+      document.getElementById(idOf(active.value))?.scrollIntoView({ block: 'nearest' })
+   }
 }
 
 // Enter opens the chosen row or the book named exactly so; without one it shows everything found in the grid.
 async function submit(): Promise<void> {
+   const author = authors.value.find(({ id }) => id === active.value)
+   if (author !== undefined) {
+      isOpen.value = false
+      await navigateTo({ name: 'authors-id', params: { id: author.id } })
+      return
+   }
    const words = plain(query.value)
    const exact = settled.value === query.value ? books.value?.filter((book) => plain(book.title) === words) : []
-   const book = shown.value[active.value] ?? (words !== '' && exact?.length === 1 ? exact[0] : undefined)
-   if (book === undefined) {
+   const named = words !== '' && exact?.length === 1 ? exact[0] : undefined
+   const book = shown.value.find(({ id }) => id === active.value) ?? named
+   if (book === undefined || active.value === ALL) {
       await showAll()
       return
    }
@@ -118,7 +158,7 @@ async function clear(): Promise<void> {
                aria-autocomplete="list"
                :aria-expanded="showsList"
                :aria-controls="listId"
-               :aria-activedescendant="active >= 0 ? `${listId}-${active}` : undefined"
+               :aria-activedescendant="active === undefined ? undefined : idOf(active)"
                class="h-full min-w-0 flex-1 bg-transparent text-ellipsis outline-none [&::-webkit-search-cancel-button]:hidden"
                @focus="isOpen = true"
                @input="isOpen = true"
@@ -136,30 +176,61 @@ async function clear(): Promise<void> {
             </button>
          </div>
          <AppLoading v-if="showsList && !books" :error="error" class="py-6" @retry="refetch()" />
-         <div v-else-if="showsList" class="px-1.5 pb-1.5">
+         <!-- In the header the list stays on the screen with the field, so on a low screen it scrolls by itself. -->
+         <div
+            v-else-if="showsList"
+            ref="list"
+            class="overscroll-contain px-1.5 pb-1.5 md:max-h-[calc(100dvh-4.5rem)] md:overflow-y-auto"
+         >
             <div :id="listId" role="listbox" :aria-label="t('home.found')">
-               <NuxtLink
-                  v-for="(book, index) in shown"
-                  :id="`${listId}-${index}`"
-                  :key="book.id"
-                  :to="{ name: 'books-id', params: { id: book.id } }"
-                  role="option"
-                  :aria-selected="index === active"
-                  class="block rounded-2xl p-1.5 hover:bg-surface aria-selected:bg-soft md:rounded-lg"
-                  @click="isOpen = false"
-               >
-                  <BookRow :book="book" />
-               </NuxtLink>
+               <div v-if="shown.length > 0" role="group" :aria-label="t('words.books')">
+                  <NuxtLink
+                     v-for="book in shown"
+                     :id="idOf(book.id)"
+                     :key="book.id"
+                     :to="{ name: 'books-id', params: { id: book.id } }"
+                     role="option"
+                     :aria-selected="book.id === active"
+                     :class="row"
+                     class="block p-1.5"
+                     @click="isOpen = false"
+                  >
+                     <BookRow :book="book" />
+                  </NuxtLink>
+                  <button
+                     v-if="hasMore"
+                     :id="idOf(ALL)"
+                     type="button"
+                     role="option"
+                     :aria-selected="active === ALL"
+                     :class="row"
+                     class="h-11 w-full pr-2 pl-16.5 text-left text-[15px] font-medium text-primary"
+                     @click="showAll"
+                  >
+                     {{ t('common.showAllCount', { n: numberText(total ?? 0) }) }}
+                  </button>
+               </div>
+               <div v-if="authors.length > 0" role="group" :aria-label="t('words.authors')">
+                  <NuxtLink
+                     v-for="author in authors"
+                     :id="idOf(author.id)"
+                     :key="author.id"
+                     :to="{ name: 'authors-id', params: { id: author.id } }"
+                     role="option"
+                     :aria-selected="author.id === active"
+                     :class="row"
+                     class="flex items-center gap-3 p-1.5"
+                     @click="isOpen = false"
+                  >
+                     <AppAvatar :name="author.name" :image="author.photo" class="size-12 in-aria-selected:bg-panel" />
+                     <span class="min-w-0 flex-1">
+                        <span class="block truncate text-[15px] leading-5 font-medium">{{ author.name }}</span>
+                        <span class="block truncate text-sm text-muted">{{ count(author.written, 'count.books') }}</span>
+                     </span>
+                  </NuxtLink>
+               </div>
             </div>
-            <button
-               v-if="total && total > SHOWN"
-               type="button"
-               class="h-11 w-full rounded-2xl pr-2 pl-16.5 text-left text-[15px] font-medium text-primary hover:bg-surface md:rounded-lg"
-               @click="showAll"
-            >
-               {{ t('common.showAllCount', { n: numberText(total) }) }}
-            </button>
-            <p v-if="books?.length === 0 && !isPlaceholderData" class="py-2 pr-2 pl-8.5 text-muted">
+            <p v-if="rows.length === 0 && !isPlaceholderData" class="py-2 pr-2 pl-8.5 text-muted">
                {{ t('common.nothingFound') }}
             </p>
          </div>

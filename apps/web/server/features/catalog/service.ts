@@ -1,7 +1,7 @@
 import type { Holding } from '../../../shared/books'
 import type { CardPart, Cut } from './cards'
 import { and, eq, ne, sql } from 'drizzle-orm'
-import { plain } from '../../../shared/books'
+import { wordsOf } from '../../../shared/books'
 import { found, refusal } from '../../core/errors'
 import { books } from '../../core/schema'
 import { readProgress } from '../library/service'
@@ -38,7 +38,7 @@ export function browseCards(userId: string, { search, genre, author, files }: Wi
    if (search === undefined) {
       return listCards(userId, filter, cut)
    }
-   const words = plain(search).match(/[\p{L}\p{N}]+/gu) ?? []
+   const words = wordsOf(search)
    return words.length === 0 ? { books: [], total: 0, next: null } : findCards(userId, words, filter, cut)
 }
 

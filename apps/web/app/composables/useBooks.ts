@@ -88,8 +88,8 @@ export function useGenres() {
    return useQuery({ key: ['books', 'genres'], query: async () => parseResponse(api.genres.$get()) })
 }
 
-export function useAuthors() {
-   return useQuery({ key: ['books', 'authors'], query: async () => parseResponse(api.authors.$get()) })
+export function useAuthors(enabled: MaybeRefOrGetter<boolean> = true) {
+   return useQuery({ key: ['books', 'authors'], query: async () => parseResponse(api.authors.$get()), enabled })
 }
 
 export type FilterBy = 'genre' | 'author'

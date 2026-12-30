@@ -115,7 +115,7 @@
       "noBooksText": "The whole library will appear here",
       "search": "Search books",
       "searchHint": "Title, author or series",
-      "found": "Books found"
+      "found": "Search results"
    },
    "library": {
       "saved": "On this device",

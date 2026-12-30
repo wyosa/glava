@@ -37,3 +37,6 @@ export function fileTypeOf(name: string): FileType | undefined {
 export function plain(text: string): string {
    return text.trim().toLowerCase().replaceAll('ё', 'е')
 }
+
+// wordsOf leaves out the signs: a search looks only for the words.
+export const wordsOf = (text: string): string[] => plain(text).match(/[\p{L}\p{N}]+/gu) ?? []
