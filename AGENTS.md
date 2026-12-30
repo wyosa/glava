@@ -62,7 +62,7 @@ How to run, check and deploy the app: `README.md`.
 ## App
 
 - A list of books never comes whole: the server cuts it with `part` from `server/core/parts.ts` and names the `total`, the app holds it in `useParts`, and `AppMore` at its end asks for the next part. So count by `total`, and search on the server, not among the books that are here. Names of authors, genres and series do come whole, and `useGradually` draws them step by step.
-- The audio lives in `usePlayer`, one `Audio` element for the whole app. Its time is milliseconds from the start of the book, in the database from the start of the file; `app/lib/timeline.ts` converts.
+- The audio lives in `usePlayer`, one `Audio` element for the whole app. The second one in `useSilence` only keeps an iPhone awake during a pause: start it before `audio.pause()`, never after, or the lock screen shows it instead of the book. Its time is milliseconds from the start of the book, in the database from the start of the file; `app/lib/timeline.ts` converts.
 - Only the device that plays reports the place in the audio, and `server/features/player` decides whose word is right. Do not save a place around it: a forgotten tab would overwrite a newer one.
 - A place in the text is the number of the EPUB section and the share of its letters before the place. `server/core/epub.ts` and `app/lib/bookText.ts` count letters the same way: change both.
 - `readProgress` in `server/features/library/service.ts` chooses between the place in the text and in the audio: the newer one wins. An edition in requests is `textId`; older apps do not send it.

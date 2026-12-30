@@ -1,5 +1,5 @@
 import { useEventListener, useIntervalFn } from '@vueuse/core'
-import { isPocketApp, ownDeviceName } from '~/lib/ownDevice'
+import { isApplePocketApp } from '~/lib/ownDevice'
 
 // A speaker in another room starts a moment later than the sound does.
 const PATIENCE = 6000
@@ -17,8 +17,6 @@ interface Sound {
    // The sound does not come: the player has to say so instead of showing that it plays.
    giveUp: () => void
 }
-
-const canLoseSound = () => isPocketApp() && !ownDeviceName().startsWith('Android')
 
 // An iPhone takes the sound away from an app that is silent in the background, and does not always give it back: the audio
 // says that it plays, without an error, and its time stands still (bugs 243258 and 295518 of WebKit). Only the file loaded
@@ -43,7 +41,7 @@ export function useStuckSound({ audio, revive, giveUp }: Sound) {
    }
 
    function fallSilent(): void {
-      silentSince = document.visibilityState === 'hidden' && canLoseSound() ? Date.now() : 0
+      silentSince = document.visibilityState === 'hidden' && isApplePocketApp() ? Date.now() : 0
    }
 
    function loadedAnew(): void {

@@ -11,6 +11,7 @@ import { bookQuery, linksQuery } from '~/composables/useBooks'
 import { useDevices } from '~/composables/useDevices'
 import { useLockScreen } from '~/composables/useLockScreen'
 import { useSaved } from '~/composables/useSaved'
+import { useSilence } from '~/composables/useSilence'
 import { useSleepTimer } from '~/composables/useSleepTimer'
 import { useStuckSound } from '~/composables/useStuckSound'
 import { useUntoldPages } from '~/composables/useUntoldPages'
@@ -40,6 +41,7 @@ export const usePlayer = defineStore('player', () => {
    const untold = useUntoldPlaces()
    const audio = new Audio()
    const { canSetVolume, volume, keepVolume, toggleMute } = useVolume(audio)
+   const { keepAwake, letSleep, meansPlay, onSilence } = useSilence(audio)
    const { sleep, sleepLeft, changeSleep, dropPastSleep, isTimeToSleep } = useSleepTimer()
 
    const book = shallowRef<Book>()
@@ -331,7 +333,10 @@ export const usePlayer = defineStore('player', () => {
             if (audio.paused) {
                void tell()
             } else {
+               keepAwake()
                audio.pause()
+               // The silence may start before the event of the pause comes, and the locked screen would show it as the book.
+               isPlaying.value = false
             }
             break
          case 'goTo':
@@ -510,6 +515,7 @@ export const usePlayer = defineStore('player', () => {
       isHere.value = false
       isWork.value = false
       book.value = undefined
+      letSleep()
       audio.pause()
       audio.removeAttribute('src')
       trackId = ''
@@ -608,6 +614,10 @@ export const usePlayer = defineStore('player', () => {
       isHere.value = false
       claims = false
       isChosen = false
+      // A page turned in a pause is news too, and the button on the locked screen still has to work after it.
+      if (news.isPlaying) {
+         letSleep()
+      }
       audio.pause()
       if (book.value?.id !== news.bookId || inBook(tracks.value, news.fileId, news.ms) === undefined) {
          const { data: next } = await cache.refresh(cache.ensure(bookQuery(news.bookId))).catch(() => ({ data: undefined }))
@@ -744,9 +754,16 @@ export const usePlayer = defineStore('player', () => {
       position,
       speed,
       isPlaying: () => isHere.value && isPlaying.value,
+      onSilence,
       // The button on the screen of this device means the sound of this device.
       play: playHere,
-      pause,
+      pause: () => {
+         if (meansPlay()) {
+            playHere()
+         } else {
+            pause()
+         }
+      },
       skip,
       goTo,
    })

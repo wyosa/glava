@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '../../server/core/db'
 import { books, files } from '../../server/core/schema'
 import { register, send } from '../client'
-import { loads, lock, network, playFor, wake } from './browser'
+import { isBookOnScreen, loads, lock, network, playFor, press, screen, silence, wake } from './browser'
 import { mount } from './mount'
 import { useDevices, usePlayer, useTextPosition, useUntoldPages } from './page'
 
@@ -296,4 +296,81 @@ test('an iPhone loads the sound anew after a pause on a locked screen, and other
       wake()
       await player.leave()
    }
+})
+
+test('a pause on an iPhone keeps the app awake, and the locked screen starts the book again', async () => {
+   beAn(iPhone)
+   const player = await openPlayer('field', 100_000)
+   playFor(1)
+   player.pause()
+   expect([silence()?.paused, isBookOnScreen()]).toEqual([false, true])
+   await Bun.sleep(30)
+   lock()
+   expect(screen.playbackState).toBe('paused')
+   // The silence begins anew.
+   screen.playbackState = 'playing'
+   silence()?.dispatchEvent(new Event('timeupdate'))
+   expect(screen.playbackState).toBe('paused')
+
+   setSystemTime(Date.now() + 60_000)
+   press('play')
+   await Bun.sleep(30)
+   expect([player.isPlaying, player.position, silence()?.paused]).toEqual([true, 101_000, true])
+   expect(screen.playbackState).toBe('playing')
+
+   // The earphones say «pause» for both, as the silence is a sound to them.
+   press('pause')
+   await Bun.sleep(30)
+   press('pause')
+   await Bun.sleep(30)
+   expect([player.isPlaying, silence()?.paused]).toEqual([false, false])
+   setSystemTime(Date.now() + 10_000)
+   press('pause')
+   await Bun.sleep(30)
+   expect([player.isPlaying, silence()?.paused]).toEqual([true, true])
+   wake()
+   await player.leave()
+})
+
+test('the app falls asleep after a long pause, when another app takes the sound, and when the book is put away', async () => {
+   beAn(iPhone)
+   const player = await openPlayer('field', 100_000)
+   const pauseAgain = async () => {
+      player.play()
+      await Bun.sleep(30)
+      player.pause()
+      await Bun.sleep(30)
+      expect(silence()?.paused).toBe(false)
+   }
+   await pauseAgain()
+   setSystemTime(Date.now() + 31 * 60_000)
+   silence()?.dispatchEvent(new Event('timeupdate'))
+   expect(silence()?.paused).toBe(true)
+
+   await pauseAgain()
+   silence()?.pause()
+   await Bun.sleep(30)
+   press('pause')
+   await Bun.sleep(30)
+   expect(player.isPlaying).toBe(false)
+
+   await pauseAgain()
+   await player.leave()
+   expect(silence()?.paused).toBe(true)
+})
+
+test('only a pause of a person on an iPhone keeps the app awake', async () => {
+   const player = await openPlayer('field', 100_000)
+   player.pause()
+   await Bun.sleep(30)
+   expect(silence()?.paused ?? true).toBe(true)
+
+   beAn(iPhone)
+   player.play()
+   await Bun.sleep(30)
+   player.setSleep({ until: 'time', at: Date.now() - 1 })
+   playFor(1)
+   await Bun.sleep(30)
+   expect([player.isPlaying, silence()?.paused ?? true]).toEqual([false, true])
+   await player.leave()
 })

@@ -12,7 +12,7 @@ const { user } = useSession()
          v-for="section in sectionsFor(user)"
          :key="section.label"
          :section="section"
-         class="flex h-13 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold transition data-active:bg-ink/8 data-active:text-primary data-[state=open]:text-primary"
+         class="flex h-13 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold transition data-active:bg-ink/8 data-active:text-primary"
       />
    </nav>
 </template>

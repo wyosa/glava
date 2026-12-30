@@ -95,9 +95,6 @@ watch(
             <AppButton type="button" variant="soft" :busy="thinks" :disabled="!canFill" @click="fill()">
                <IconSparkles v-if="!thinks" />{{ t('bookForm.fill') }}
             </AppButton>
-            <p v-if="!canFill" class="w-full text-sm text-muted">
-               {{ t('bookForm.fillHint') }}
-            </p>
          </div>
          <AppRefusal :text="suggestError" />
          <BookFields v-model="draft" :job="jobOf(id)" @upload="isUploading = $event" />

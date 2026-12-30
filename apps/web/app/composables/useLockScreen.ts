@@ -11,6 +11,7 @@ interface Sound {
    position: Ref<number>
    speed: Ref<number>
    isPlaying: () => boolean
+   onSilence: (tell: () => void) => void
    play: () => void
    pause: () => void
    skip: (ms: number) => void
@@ -18,7 +19,7 @@ interface Sound {
 }
 
 // The player on the lock screen, in the Control Center and under the media keys. Its scale is the chapter.
-export function useLockScreen({ audio, book, segment, position, speed, isPlaying, ...actions }: Sound): void {
+export function useLockScreen({ audio, book, segment, position, speed, isPlaying, onSilence, ...actions }: Sound): void {
    if (!('mediaSession' in navigator)) {
       return
    }
@@ -42,11 +43,14 @@ export function useLockScreen({ audio, book, segment, position, speed, isPlaying
                  artwork: cover === null ? [] : [{ src: cover }],
               })
    })
+   const stateNow = () => {
+      const state = isPlaying() ? 'playing' : 'paused'
+      return book.value === undefined ? 'none' : state
+   }
    // The lock screen counts the time by itself and needs a word only when the count breaks.
    const tellPosition = () => {
       const { start = 0, end = 0 } = segment.value ?? {}
-      const state = isPlaying() ? 'playing' : 'paused'
-      session.playbackState = book.value === undefined ? 'none' : state
+      session.playbackState = stateNow()
       if (end > start) {
          session.setPositionState({
             duration: (end - start) / 1000,
@@ -57,4 +61,11 @@ export function useLockScreen({ audio, book, segment, position, speed, isPlaying
    }
    watch([segment, isPlaying, speed], tellPosition)
    useEventListener(audio, ['seeked', 'playing'], tellPosition)
+   // Safari takes every audio for the book and changes the state by itself, without an event when the silence begins anew:
+   // the time of a paused book would run on the lock screen.
+   onSilence(() => {
+      if (session.playbackState !== stateNow()) {
+         tellPosition()
+      }
+   })
 }

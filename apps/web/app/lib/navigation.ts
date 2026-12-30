@@ -7,6 +7,8 @@ import {
    IconBookFilled,
    IconHome,
    IconHomeFilled,
+   IconSettings,
+   IconSettingsFilled,
    IconShield,
    IconShieldFilled,
    IconUser,
@@ -21,8 +23,6 @@ export interface Section {
    label: MessageKey
    icon: Component
    activeIcon: Component
-   // Opens a menu with this page, the settings and the way out.
-   menu?: true
 }
 
 interface Viewer {
@@ -46,24 +46,34 @@ const admin: Section = {
    icon: IconShield,
    activeIcon: IconShieldFilled,
 }
+const settings: Section = {
+   to: { name: 'settings' },
+   paths: ['/settings'],
+   label: 'words.settings',
+   icon: IconSettings,
+   activeIcon: IconSettingsFilled,
+}
 const adminRoles: Role[] = ['admin', 'editor']
 
-// The profile is the person's own public page, with the settings behind it.
+// The profile is the person's own public page.
 const profileOf = (user: Viewer): Section => ({
    to: pageOf(user),
-   paths: ['/settings', `/people/${user.id}`, ...(typeof user.handle === 'string' ? [`/${user.handle}`] : [])],
+   paths: [`/people/${user.id}`, ...(typeof user.handle === 'string' ? [`/${user.handle}`] : [])],
    label: 'nav.profile',
    icon: IconUser,
    activeIcon: IconUserFilled,
-   menu: true,
 })
 
 export function sectionsFor(user: Viewer | undefined): Section[] {
    if (user === undefined) {
       return []
    }
-   const sections = [home, library, profileOf(user)]
-   return adminRoles.includes(user.role as Role) ? [...sections, admin] : sections
+   const profile = profileOf(user)
+   if (!adminRoles.includes(user.role as Role)) {
+      return [home, library, profile, settings]
+   }
+   // A phone has room for four sections, so here the settings are behind the gear on the person's own page.
+   return [home, library, { ...profile, paths: [...profile.paths, ...settings.paths] }, admin]
 }
 
 // By whole parts of the address: the page of a person named /mylene is not in /my.

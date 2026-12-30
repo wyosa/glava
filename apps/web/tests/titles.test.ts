@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { byRole } from '../app/lib/people'
 import { bookTitle, playingTitle } from '../app/lib/titles'
 
 const martin = { name: 'Джордж Мартин', role: 'author' } as const
@@ -22,6 +23,17 @@ test('the name of a book has all its authors, but no translators or narrators', 
    expect(bookTitle({ title: 'Пикник на обочине', year: 1972, authors: [...authors] })).toBe(
       'Аркадий Стругацкий, Борис Стругацкий. Пикник на обочине (1972)',
    )
+})
+
+test('people with the same role stand together, the authors first', () => {
+   const arkady = { name: 'Аркадий Стругацкий', role: 'author' } as const
+   const ivan = { name: 'Иван Петров', role: 'narrator' } as const
+   const boris = { name: 'Борис Стругацкий', role: 'author' } as const
+   expect(byRole([ivan, arkady, boris])).toEqual([
+      { role: 'author', people: [arkady, boris] },
+      { role: 'narrator', people: [ivan] },
+   ])
+   expect(byRole([])).toEqual([])
 })
 
 test('the chapter that plays goes before its book', () => {

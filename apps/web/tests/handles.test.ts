@@ -105,8 +105,8 @@ describe('the link of a person', () => {
 })
 
 describe('the menu', () => {
-   const active = (path: string) =>
-      sectionsFor({ id: 'Id_1', role: 'admin', handle: 'mylene' })
+   const active = (path: string, role = 'admin') =>
+      sectionsFor({ id: 'Id_1', role, handle: 'mylene' })
          .filter((section) => isInSection(section, path))
          .map(({ label }) => label)
 
@@ -122,7 +122,15 @@ describe('the menu', () => {
       }
    })
 
-   test('shows the admin part only to those who work there', () => {
-      expect(sectionsFor({ id: '1', role: 'user' }).map(({ label }) => label)).toEqual(['nav.home', 'nav.library', 'nav.profile'])
+   test('shows the admin part only to those who work there, and the settings to the others', () => {
+      const last = (role: string) =>
+         sectionsFor({ id: '1', role })
+            .map(({ label }) => label)
+            .slice(2)
+      expect(last('user')).toEqual(['nav.profile', 'words.settings'])
+      expect(last('editor')).toEqual(['nav.profile', 'nav.admin'])
+      expect(last('admin')).toEqual(['nav.profile', 'nav.admin'])
+      expect(active('/settings', 'user')).toEqual(['words.settings'])
+      expect(active('/mylene', 'user')).toEqual(['nav.profile'])
    })
 })

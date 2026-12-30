@@ -3,7 +3,7 @@ import type { CardLike } from '~/lib/types'
 import { refDebounced, useEventListener, useTimeoutFn } from '@vueuse/core'
 import { typeKey } from '~/lib/typing'
 
-const SHOWN_MS = 750
+const SHOWN_MS = 400
 // The grid waits for the end of a word: rebuilt at every letter it only flickers.
 const SETTLE_MS = 300
 // Longer than the words are shown: whoever looks for the next letter is still at the same word.

@@ -70,6 +70,11 @@
       "translator": "Translated by",
       "narrator": "Narrated by"
    },
+   "manyWithRole": {
+      "author": "Authors",
+      "translator": "Translated by",
+      "narrator": "Narrated by"
+   },
    "statuses": {
       "want": "Want to read",
       "wantShort": "Want",
@@ -91,7 +96,6 @@
       "library": "Library",
       "admin": "Admin",
       "profile": "Profile",
-      "myProfile": "My profile",
       "catalog": "Catalog",
       "allBooks": "All books",
       "signIn": "Sign in",
@@ -449,7 +453,6 @@
       "create": "Create",
       "card": "Details",
       "fill": "Fill in with AI",
-      "fillHint": "For the AI to fill in the details, enter the title and the author or upload a file",
       "checkFilled": "Check what the AI suggests and save",
       "open": "Open",
       "delete": "Delete the book",

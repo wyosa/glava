@@ -18,6 +18,7 @@ import { useAction } from '~/composables/useAction'
 import { useBook, useBookMarks } from '~/composables/useBooks'
 import { useJobs } from '~/composables/useJobs'
 import { t } from '~/lib/i18n'
+import { byRole } from '~/lib/people'
 import { placeInSeries } from '~/lib/series'
 import { bookTitle } from '~/lib/titles'
 
@@ -29,6 +30,8 @@ const { jobOf } = useJobs()
 const { error: markError, run: mark } = useAction(setStatus)
 useHead({ title: () => book.value && bookTitle(book.value) })
 
+const groups = computed(() => byRole(book.value?.authors ?? []))
+const authors = computed(() => groups.value.find(({ role }) => role === 'author')?.people ?? [])
 const hasAudio = computed(() => book.value?.files.some(({ type }) => type === 'audio'))
 const status = computed(() => (pickedStatus.value === undefined ? book.value?.progress?.status : pickedStatus.value))
 const isWanted = computed(() => status.value === 'want')
@@ -78,15 +81,19 @@ function back(): void {
          <header class="relative mt-5 md:col-start-2 md:mt-0">
             <h1 class="text-xl font-bold text-balance wrap-anywhere md:text-3xl">{{ book.title }}</h1>
             <div class="mt-2 space-y-2 md:mt-3 md:text-muted">
-               <p v-for="person in book.authors" :key="person.id + person.role">
-                  <span :class="person.role === 'author' && 'max-md:sr-only'">{{ t(`authorRoles.${person.role}`) }}</span>
+               <p v-for="{ role, people } in groups" :key="role">
+                  <span :class="role === 'author' && 'max-md:sr-only'">{{
+                     people.length > 1 ? t(`manyWithRole.${role}`) : t(`authorRoles.${role}`)
+                  }}</span>
                   {{ ' ' }}
-                  <NuxtLink
-                     :to="{ name: 'authors-id', params: { id: person.id } }"
-                     class="font-medium md:text-primary md:hover:underline"
-                  >
-                     {{ person.name }}
-                  </NuxtLink>
+                  <template v-for="(person, index) in people" :key="person.id">
+                     <template v-if="index > 0">{{ ', ' }}</template>
+                     <NuxtLink
+                        :to="{ name: 'authors-id', params: { id: person.id } }"
+                        class="font-medium md:text-primary md:hover:underline"
+                        >{{ person.name }}</NuxtLink
+                     >
+                  </template>
                </p>
                <p v-if="book.series">
                   {{ book.seriesNumber === null ? t('words.series') : placeInSeries(book.seriesNumber) }}
@@ -134,19 +141,22 @@ function back(): void {
                <BookLine :books="book.inSeries" :to="{ name: 'series-id', params: { id: book.series.id } }" numbered />
             </section>
 
-            <section
-               v-for="person in book.authors.filter(({ role }) => role === 'author').slice(0, 1)"
-               :key="person.id"
-               class="mt-9"
-            >
-               <h2 class="text-lg font-bold">{{ t('words.author') }}</h2>
-               <NuxtLink :to="{ name: 'authors-id', params: { id: person.id } }" class="mt-3 flex items-center gap-3">
-                  <AppAvatar :name="person.name" :image="person.photo" class="size-12" />
-                  <span class="font-semibold">{{ person.name }}</span>
-               </NuxtLink>
+            <section v-if="authors[0]" class="mt-9">
+               <h2 class="text-lg font-bold">{{ authors.length > 1 ? t('words.authors') : t('words.author') }}</h2>
+               <div class="mt-3 flex flex-wrap gap-x-8 gap-y-3">
+                  <NuxtLink
+                     v-for="person in authors"
+                     :key="person.id"
+                     :to="{ name: 'authors-id', params: { id: person.id } }"
+                     class="flex items-center gap-3"
+                  >
+                     <AppAvatar :name="person.name" :image="person.photo" class="size-12" />
+                     <span class="font-semibold">{{ person.name }}</span>
+                  </NuxtLink>
+               </div>
                <template v-if="book.more.length > 0">
                   <h2 class="mt-9 mb-4 text-lg font-bold">{{ t('book.moreByAuthor') }}</h2>
-                  <BookLine :books="book.more" :to="{ name: 'index', query: { author: person.id } }" />
+                  <BookLine :books="book.more" :to="{ name: 'index', query: { author: authors[0].id } }" />
                </template>
             </section>
          </div>

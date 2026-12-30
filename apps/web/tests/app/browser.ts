@@ -43,6 +43,16 @@ async function reach(input: string | URL | Request, init: RequestInit = {}): Pro
    return response
 }
 
+const buttons = new Map<string, () => void>()
+// What the locked screen knows. Safari writes the state here for every audio that starts or stops.
+export const screen = {
+   playbackState: 'none',
+   setActionHandler: (name: string, handler: () => void) => buttons.set(name, handler),
+   setPositionState: () => undefined,
+}
+const audios: FakeAudio[] = []
+let touches = 0
+
 // The sound runs only when a test says so, see play.
 class FakeAudio extends EventTarget {
    paused = true
@@ -55,7 +65,21 @@ class FakeAudio extends EventTarget {
    readyState = 4
    HAVE_FUTURE_DATA = 3
    loads = 0
+   loop = false
    #src = ''
+
+   constructor(address = '') {
+      super()
+      this.#src = address
+      audios.push(this)
+   }
+
+   // The iPhone shows the audio that was touched last.
+   touchedAt = 0
+   #touch(): void {
+      touches += 1
+      this.touchedAt = touches
+   }
 
    get src(): string {
       return this.#src
@@ -75,9 +99,11 @@ class FakeAudio extends EventTarget {
    }
 
    async play(): Promise<void> {
+      this.#touch()
       this.paused = false
       return new Promise((resolve) => {
          setTimeout(() => {
+            screen.playbackState = 'playing'
             this.dispatchEvent(new Event('play'))
             this.dispatchEvent(new Event('playing'))
             resolve()
@@ -86,17 +112,24 @@ class FakeAudio extends EventTarget {
    }
 
    pause(): void {
+      this.#touch()
       if (!this.paused) {
          this.paused = true
+         screen.playbackState = 'paused'
          setTimeout(() => this.dispatchEvent(new Event('pause')))
       }
    }
 }
 
-const audios: FakeAudio[] = []
+// The player holds two of them: the book, and the silence of a pause.
+const isSilence = ({ src }: FakeAudio) => src.startsWith('blob:')
+const bookSound = () => audios.findLast((audio) => !isSilence(audio))
+export const silence = () => audios.findLast(isSilence)
+export const isBookOnScreen = () => (bookSound()?.touchedAt ?? 0) > (silence()?.touchedAt ?? 0)
+
 // playFor lets the sound of the app run on by so many seconds at once.
 export function playFor(seconds: number): void {
-   const audio = audios.at(-1)
+   const audio = bookSound()
    if (audio?.paused === false) {
       audio.currentTime += seconds
       audio.dispatchEvent(new Event('timeupdate'))
@@ -104,7 +137,12 @@ export function playFor(seconds: number): void {
 }
 
 // loads counts how many times the app has given a file to its sound.
-export const loads = () => audios.at(-1)?.loads ?? 0
+export const loads = () => bookSound()?.loads ?? 0
+
+// press is a button on the locked screen or on the earphones.
+export function press(button: 'play' | 'pause'): void {
+   buttons.get(button)?.()
+}
 
 class FakeEventSource {
    static CLOSED = 2
@@ -161,13 +199,10 @@ Object.assign(globalThis, {
    matchMedia: () => ({ matches: true }),
    fetch: Object.assign(reach, { preconnect: realFetch.preconnect }),
    EventSource: FakeEventSource,
-   Audio: class extends FakeAudio {
-      constructor() {
-         super()
-         audios.push(this)
-      }
-   },
+   Audio: FakeAudio,
+   MediaMetadata: class {},
 })
+Object.defineProperty(navigator, 'mediaSession', { value: screen })
 
 function show(visibilityState: 'visible' | 'hidden'): void {
    document.visibilityState = visibilityState

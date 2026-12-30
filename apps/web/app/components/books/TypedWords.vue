@@ -7,7 +7,7 @@ defineProps<{ words: string; open: boolean }>()
    <Transition
       enter-active-class="transition-opacity duration-100 ease-out"
       enter-from-class="opacity-0"
-      leave-active-class="transition-opacity duration-200 ease-in"
+      leave-active-class="transition-opacity duration-100 ease-in"
       leave-to-class="opacity-0"
    >
       <div v-if="open" class="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-dim p-6 text-white">

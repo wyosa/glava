@@ -13,3 +13,6 @@ export function ownDeviceName(): string {
 
 // isPocketApp says that this is the app on the home screen of a phone or a tablet, not a page in a browser.
 export const isPocketApp = () => matchMedia('(display-mode: standalone)').matches && deviceKind(ownDeviceName()) !== 'computer'
+
+// isApplePocketApp is for what only an iPhone and an iPad do with such an app.
+export const isApplePocketApp = () => isPocketApp() && !ownDeviceName().startsWith('Android')

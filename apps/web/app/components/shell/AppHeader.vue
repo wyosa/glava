@@ -31,7 +31,7 @@ const item =
             <template v-for="section in sections" :key="section.label">
                <SectionItem :section="section" :class="item" />
                <!-- Right after the profile. A phone has it in the settings: there is no room for one more tab. -->
-               <ThemeMenu v-if="section.menu" :class="item" />
+               <ThemeMenu v-if="section.label === 'nav.profile'" :class="item" />
             </template>
          </nav>
       </div>
