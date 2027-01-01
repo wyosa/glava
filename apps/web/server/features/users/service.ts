@@ -2,9 +2,9 @@ import type { PictureEdit } from '../../../shared/pictures'
 import type { Role } from '../../../shared/roles'
 import { handleProblem, toHandle } from '../../../shared/handles'
 import { env } from '../../core/env'
-import { refusal } from '../../core/errors'
+import { found, refusal } from '../../core/errors'
 import { newId } from '../../core/id'
-import { deleteServerInvites, findHandleOwner, hasActiveAdmin, insertInvite, updatePerson } from './store'
+import { deletePerson, deleteServerInvites, findHandleOwner, hasActiveAdmin, insertInvite, updatePerson } from './store'
 
 const INVITE_LIFETIME = 7 * 24 * 60 * 60 * 1000
 
@@ -43,6 +43,14 @@ export function changePerson(id: string, { name, image, banner, handle }: Person
       bannerEdit: banner && { source: banner.source, crop: banner.crop },
       handle: typeof handle === 'string' ? freeHandle(handle, id) : handle,
    })
+}
+
+// Nobody removes themselves: the library would lose its admin.
+export function removePerson(id: string, adminId: string): void {
+   if (id === adminId) {
+      throw refusal(403, 'notAllowed')
+   }
+   found(deletePerson(id))
 }
 
 // Nothing waits between this check and the write, so two people cannot get one handle; the index of the table holds it too.

@@ -56,9 +56,53 @@ export function megabytes(bytes: number): string {
    return size < 1000 ? t('format.megabytes', { n: size }) : t('format.gigabytes', { n: decimal(size / 1024) })
 }
 
+const inEra = (n: number, text: string): string => (n < 0 ? t('format.beforeEra', { date: text }) : text)
+
 // yearText writes a year; before our era it is negative: 442 BC.
 export function yearText(year: number): string {
-   return year < 0 ? t('format.beforeEra', { year: -year }) : String(year)
+   return inEra(year, String(Math.abs(year)))
+}
+
+const ROMAN = [
+   ['X', 10],
+   ['IX', 9],
+   ['V', 5],
+   ['IV', 4],
+   ['I', 1],
+] as const
+
+// roman is enough for centuries: it knows no L and no C.
+function roman(n: number): string {
+   const [sign, value] = ROMAN.find(([, size]) => size <= n) ?? ['', n]
+   return n === value ? sign : sign + roman(n - value)
+}
+
+const ordinals: Partial<Record<Intl.LDMLPluralRule, MessageKey>> = {
+   one: 'format.ordinals.one',
+   two: 'format.ordinals.two',
+   few: 'format.ordinals.few',
+}
+
+// centuryText writes a century; before our era it is negative: 8th century BC. Russian counts centuries in Roman numbers.
+function centuryText(century: number, length: 'short' | 'long'): string {
+   const n = Math.abs(century)
+   const ending = ordinals[new Intl.PluralRules(locale.value, { type: 'ordinal' }).select(n)] ?? 'format.ordinals.other'
+   const number = t(ending, { n: locale.value === 'ru' ? roman(n) : n })
+   return inEra(century, t(length === 'short' ? 'format.centuryShort' : 'format.century', { n: number }))
+}
+
+interface Dated {
+   year?: number | null
+   century?: number | null
+}
+
+// publishedText tells when a book first came out: its year, or the century of a work nobody can date better. A card kept on
+// the device by an older app has no century at all.
+export function publishedText({ year, century }: Dated, length: 'short' | 'long' = 'short'): string | undefined {
+   if (typeof year === 'number') {
+      return yearText(year)
+   }
+   return typeof century === 'number' ? centuryText(century, length) : undefined
 }
 
 // count joins a number and the right form of its words: 1 book, 3 books.

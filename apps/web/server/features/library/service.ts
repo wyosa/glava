@@ -6,7 +6,7 @@ import { linksOf } from '../chapters/service'
 import { firstText, listFiles } from '../files/service'
 import { findPlace, findProgress, findStatus, keepPosition, listPages, savePage, saveProgress, saveTexts } from './store'
 
-export { findPlace } from './store'
+export { findPlace, findTurnedBook } from './store'
 
 // The end of a book is notes and credits: few people turn every last page.
 const FINISHED = 0.99
@@ -15,9 +15,11 @@ export function setStatus(userId: string, bookId: string, status: Status | null)
    saveProgress(userId, bookId, { status, finishedAt: status === 'done' ? new Date() : null })
 }
 
-// Who opens a book reads it, and who gets to its end has read it. A finished book opened again stays finished.
-function advance(userId: string, bookId: string, percent: number) {
-   if (findStatus(userId, bookId) === 'done') {
+// Who opens a book reads it, and who gets to its end has read it. A finished book opened again stays finished. A dropped one
+// is read again once the person goes on with it: the last word of a sound that stops is not that.
+function advance(userId: string, bookId: string, percent: number, goesOn = true) {
+   const status = findStatus(userId, bookId)
+   if (status === 'done' || (status === 'dropped' && !goesOn)) {
       return { percent }
    }
    return percent >= FINISHED
@@ -150,7 +152,7 @@ export const hasRecording = (bookId: string, fileId: string): boolean =>
 export function saveAudioPosition(
    userId: string,
    bookId: string,
-   { fileId, ms, keep, at }: { fileId: string; ms: number; keep: boolean; at: Date },
+   { fileId, ms, keep, isPlaying, at }: { fileId: string; ms: number; keep: boolean; isPlaying: boolean; at: Date },
 ): void {
    const audio = listFiles(bookId, 'audio')
    const index = audio.findIndex(({ id }) => id === fileId)
@@ -166,7 +168,7 @@ export function saveAudioPosition(
       audioMs: ms,
       audioAt: at,
       updatedAt: at,
-      ...advance(userId, bookId, percent),
+      ...advance(userId, bookId, percent, isPlaying),
    })
    if (keep) {
       keepPosition(userId, bookId, { fileId, ms })

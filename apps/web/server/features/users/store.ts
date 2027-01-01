@@ -58,6 +58,17 @@ export function approvePerson(id: string) {
    return db.update(users).set({ approved: true }).where(eq(users.id, id)).returning({ id: users.id }).get()
 }
 
+// The rows of the person in the other tables go by themselves. An open invite would stay without its author and pass for one of
+// the server, and a removed admin could come back by their own link.
+export function deletePerson(id: string) {
+   return db.transaction((tx) => {
+      tx.delete(invites)
+         .where(and(eq(invites.createdBy, id), isNull(invites.usedAt)))
+         .run()
+      return tx.delete(users).where(eq(users.id, id)).returning({ id: users.id }).get()
+   })
+}
+
 export function findPictureEdits(id: string) {
    return db.select({ image: users.imageEdit, banner: users.bannerEdit }).from(users).where(eq(users.id, id)).get()
 }

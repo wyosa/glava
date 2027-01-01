@@ -62,9 +62,9 @@ function back(): void {
             <AppIconButton :label="t('common.back')" class="size-11 bg-page/60 text-ink backdrop-blur" @click="back"
                ><IconChevronLeft
             /></AppIconButton>
-            <!-- A book that is begun or finished is not wanted any more, as on its card. -->
+            <!-- A book that is begun, finished or dropped is not wanted any more, as on its card. -->
             <AppIconButton
-               v-if="status !== 'reading' && status !== 'done'"
+               v-if="!status || isWanted"
                :label="isWanted ? t('book.unwant') : t('statuses.want')"
                class="size-11 bg-page/60 text-ink backdrop-blur"
                @click="mark({ id: book.id, status: isWanted ? null : 'want' })"

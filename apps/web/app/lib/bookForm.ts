@@ -8,6 +8,8 @@ export interface BookDraft {
    cover: string | null
    age: number | null
    year: number | null
+   // Stands in for the year when nobody knows it, so one of the two is always null.
+   century: number | null
    language: Language | null
    series: string | null
    seriesNumber: number | null
@@ -21,6 +23,7 @@ export const emptyBook = (): BookDraft => ({
    cover: null,
    age: null,
    year: null,
+   century: null,
    language: null,
    series: null,
    seriesNumber: null,
@@ -29,13 +32,14 @@ export const emptyBook = (): BookDraft => ({
 })
 
 export function draftOf(book: Book): BookDraft {
-   const { title, description, cover, age, year, language, series, seriesNumber, authors, genres } = book
+   const { title, description, cover, age, year, century, language, series, seriesNumber, authors, genres } = book
    return {
       title,
       description,
       cover,
       age,
       year,
+      century,
       language,
       series: series?.name ?? null,
       seriesNumber,
@@ -49,6 +53,9 @@ export function withSuggestion(draft: BookDraft, suggestion: Suggestion): BookDr
    const known = Object.entries(suggestion).filter(
       ([, value]) => value !== null && value !== '' && !(Array.isArray(value) && value.length === 0),
    )
+   const { year, century } = suggestion
+   // A new year takes the place of the old century, and the other way round.
+   const dates = year === null && century === null ? {} : { year, century }
    // A cover somebody has chosen is better than the one from the file.
-   return { ...draft, ...Object.fromEntries(known), cover: draft.cover ?? suggestion.cover }
+   return { ...draft, ...Object.fromEntries(known), ...dates, cover: draft.cover ?? suggestion.cover }
 }

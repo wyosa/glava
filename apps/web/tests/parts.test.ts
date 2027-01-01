@@ -104,25 +104,34 @@ test('the filter by files and its numbers agree', async () => {
    expect((await send('GET', '/catalog')).status).toBe(401)
 })
 
-test('the shelves come in parts, and the internet sees only two of them', async () => {
+test('the shelves come in parts, and the internet sees all of them', async () => {
    for (const [n, id] of ids.entries()) {
-      const status = ['done', 'want', 'reading'][Number(n >= 70) + Number(n >= 75)]
+      const status = ['done', 'want', 'reading', 'dropped'][Number(n >= 70) + Number(n >= 75) + Number(n >= 127)]
       await send('PUT', `/my/books/${id}/status`, { cookie: reader.cookie, body: { status } })
    }
-   expect(await get<unknown>('/my/shelves')).toEqual({ done: 70, want: 5, reading: 55 })
+   expect(await get<unknown>('/my/shelves')).toEqual({ done: 70, want: 5, reading: 52, dropped: 3 })
    expect(await walk('/my/shelves/done')).toMatchObject({ sizes: [60, 10], total: 70 })
-   expect((await walk('/my/shelves/reading')).ids.toSorted()).toEqual(ids.slice(75).toSorted())
+   expect((await walk('/my/shelves/reading')).ids.toSorted()).toEqual(ids.slice(75, 127).toSorted())
+   expect((await walk('/my/shelves/dropped')).ids.toSorted()).toEqual(ids.slice(127).toSorted())
    expect((await send('GET', '/my/shelves/done')).status).toBe(401)
    expect((await send('GET', '/my/shelves/other', { cookie: reader.cookie })).status).toBe(400)
 
-   const person = await get<{ done: unknown[]; want: unknown[]; totals: object }>(`/people/${reader.id}`, '')
-   expect([person.done.length, person.want.length, person.totals]).toEqual([PART, 5, { done: 70, want: 5 }])
+   const person = await get<Record<'reading' | 'want' | 'done' | 'dropped', unknown[]> & { totals: object }>(
+      `/people/${reader.id}`,
+      '',
+   )
+   const { reading, want, done, dropped } = person
+   expect([reading, want, done, dropped].map(({ length }) => length)).toEqual([52, 5, PART, 3])
+   expect(person.totals).toEqual({ reading: 52, want: 5, done: 70, dropped: 3 })
    const shelf = await walk(`/people/${reader.id}/shelves/done`)
    expect(shelf.ids.toSorted()).toEqual(ids.slice(0, 70).toSorted())
-   expect((await send('GET', `/people/${reader.id}/shelves/reading`)).status).toBe(400)
-   const [card] = (await get(`/people/${reader.id}/shelves/done`, '')).books
+   expect((await walk(`/people/${reader.id}/shelves/reading`)).ids.toSorted()).toEqual(ids.slice(75, 127).toSorted())
+   expect((await walk(`/people/${reader.id}/shelves/dropped`)).ids.toSorted()).toEqual(ids.slice(127).toSorted())
+   expect((await send('GET', `/people/${reader.id}/shelves/other`)).status).toBe(400)
+   const [card] = (await get(`/people/${reader.id}/shelves/reading`, '')).books
    expect(Object.keys(card ?? {}).toSorted()).toEqual([
       'authors',
+      'century',
       'cover',
       'coverRatio',
       'id',

@@ -1,4 +1,4 @@
-export const STATUSES = ['want', 'reading', 'done'] as const
+export const STATUSES = ['want', 'reading', 'done', 'dropped'] as const
 export type Status = (typeof STATUSES)[number]
 
 export const RATING = { min: 0.5, max: 5, step: 0.5 } as const

@@ -2,7 +2,10 @@ import type { Card } from '../server/features/catalog/cards'
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
 import { readdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { eq } from 'drizzle-orm'
 import { zipSync } from 'fflate'
+import { db } from '../server/core/db'
+import { progress } from '../server/core/schema'
 import { storage } from '../server/core/storage'
 import { removeUpload } from '../server/features/files/uploads'
 import { addBook, emptyBook, register, send, written } from './client'
@@ -92,6 +95,35 @@ describe('search', () => {
       const body = { ...input('Антигона', 'Софокл'), year: -442 }
       const id = await addBook(editor.cookie, body)
       expect(await json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))).toMatchObject({ year: -442 })
+   })
+
+   test('keeps the century of a work without a year, and never both', async () => {
+      const { century: _, ...older } = input('Одиссея', 'Гомер')
+      const id = await addBook(editor.cookie, { ...older, century: -8 })
+      const read = async () => json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+      const save = async (body: object) => (await send('PUT', `/books/${id}`, { cookie: editor.cookie, body })).status
+      expect(await read()).toMatchObject({ year: null, century: -8 })
+
+      // An older form knows nothing of centuries.
+      expect(await save(older)).toBe(200)
+      expect(await read()).toMatchObject({ year: null, century: -8 })
+      expect(await save({ ...older, year: -750 })).toBe(200)
+      expect(await read()).toMatchObject({ year: -750, century: null })
+      expect(await save({ ...older, year: 1900, century: 20 })).toBe(200)
+      expect(await read()).toMatchObject({ year: 1900, century: null })
+      expect(await save({ ...older, century: -800 })).toBe(400)
+   })
+
+   test('puts a century among the years in a series without numbers', async () => {
+      const add = async (title: string, dates: object) =>
+         addBook(editor.cookie, { ...input(title, 'Разные'), series: 'Античность', ...dates })
+      const novel = await add('Роман', { year: 160 })
+      const late = await add('Поздняя', { century: 2 })
+      const tragedy = await add('Трагедия', { year: -442 })
+      const epic = await add('Эпос', { century: -8 })
+      const older = await add('Старше', { year: -760 })
+      const { inSeries }: { inSeries: Card[] } = await json(await send('GET', `/books/${epic}`, { cookie: reader.cookie }))
+      expect(inSeries.map(({ id }) => id)).toEqual([older, epic, tragedy, late, novel])
    })
 
    test('tells the year, the pages, the formats and the length of what it found', async () => {
@@ -471,6 +503,50 @@ describe('progress', () => {
       expect(positions.length).toBe(3)
    })
 
+   test('a dropped book keeps its place and is read again only when the person goes on', async () => {
+      const id = await addBy('Бросаю', 'Голос')
+      await upload(editor.cookie, id, '1.mp3', await tone(2))
+      await upload(editor.cookie, id, 'book.epub', epubOf(1800))
+      interface Progress {
+         status: string
+         percent: number
+         audioMs: number
+      }
+      const read = async (): Promise<{ files: { id: string; type: string }[]; progress: Progress }> =>
+         json(await send('GET', `/books/${id}`, { cookie: reader.cookie }))
+      const sound = (await read()).files.find(({ type }) => type === 'audio')
+      // The player remembers the numbers of the words from the test before.
+      let n = 100
+      const listen = async (ms: number, isPlaying: boolean) => {
+         n += 1
+         const place = { bookId: id, fileId: sound?.id, ms, age: 0, isPlaying, speed: 1, sleep: null }
+         const body = { ...place, n, keep: false, claims: true, continues: false }
+         return send('PUT', '/my/player', { cookie: reader.cookie, body })
+      }
+      const drop = async () => send('PUT', `/my/books/${id}/status`, { cookie: reader.cookie, body: { status: 'dropped' } })
+      const turn = async (age: number) =>
+         send('PUT', `/my/books/${id}/text`, { cookie: reader.cookie, body: { cfi: 'epubcfi(/6/2)', percent: 0.6, age } })
+
+      await listen(1000, true)
+      const { percent } = (await read()).progress
+      expect(percent).toBeGreaterThan(0)
+      await drop()
+      expect((await read()).progress).toMatchObject({ status: 'dropped', percent, audioMs: 1000 })
+
+      // The sound stops because of that, and its last word comes later.
+      await listen(1100, false)
+      expect((await read()).progress).toMatchObject({ status: 'dropped', audioMs: 1100 })
+      await listen(1100, true)
+      expect((await read()).progress.status).toBe('reading')
+
+      // A page from before comes late, one turned after that is new.
+      await drop()
+      await turn(60_000)
+      expect((await read()).progress.status).toBe('dropped')
+      await turn(0)
+      expect((await read()).progress).toMatchObject({ status: 'reading', percent: 0.6 })
+   })
+
    test('nothing is kept about a book that is gone', async () => {
       const page = { cfi: 'epubcfi(/6/2)', percent: 0.5 }
       for (const [what, body] of [
@@ -501,21 +577,29 @@ describe('progress', () => {
       expect((await read()).ownRating).toBeNull()
    })
 
-   test('the public page shows finished and wanted books and nothing private', async () => {
+   test('the public page shows the books of a person and nothing private', async () => {
       const done = await addBy('Прочитана', 'А')
       const want = await addBy('Хочу', 'Б')
-      const reading = await addBy('Читаю тайно', 'В')
+      const reading = await addBy('Читаю', 'В')
       const cookie = reader.cookie
       await send('PUT', `/my/books/${done}/status`, { cookie, body: { status: 'done' } })
       await send('PUT', `/my/books/${done}/rating`, { cookie, body: { value: 4.5 } })
       await send('PUT', `/my/books/${want}/status`, { cookie, body: { status: 'want' } })
       await send('PUT', `/my/books/${reading}/status`, { cookie, body: { status: 'reading' } })
+      db.update(progress).set({ percent: 0.37 }).where(eq(progress.bookId, reading)).run()
 
       const text = await (await send('GET', `/people/${reader.id}`)).text()
       expect(text).toContain('Прочитана')
       expect(text).toContain('"ownRating":4.5')
       expect(text).toContain('Хочу')
-      expect(text).not.toContain('Читаю тайно')
+      expect(text).toContain('Читаю')
+      expect(text).not.toContain('percent')
+      expect(text).not.toContain('0.37')
       expect(text).not.toContain('email')
+
+      // Of a dropped book everybody sees how far the person came.
+      await send('PUT', `/my/books/${reading}/status`, { cookie, body: { status: 'dropped' } })
+      const { dropped }: { dropped: { id: string }[] } = await json(await send('GET', `/people/${reader.id}`))
+      expect(dropped.find(({ id }) => id === reading)).toMatchObject({ status: 'dropped', percent: 0.37 })
    })
 })

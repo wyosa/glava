@@ -4,6 +4,7 @@ import type { Found, ReadSection } from '~/lib/bookSearch'
 import type { ReaderLook } from '~/lib/readerLook'
 import type { Book } from '~/lib/types'
 import { IconChevronLeft, IconList, IconSearch, IconSettings } from '@tabler/icons-vue'
+import { useMediaQuery } from '@vueuse/core'
 import BookSearch from '~/components/reader/BookSearch.vue'
 import FullscreenButton from '~/components/reader/FullscreenButton.vue'
 import ListenButton from '~/components/reader/ListenButton.vue'
@@ -27,6 +28,13 @@ const query = defineModel<string>('query', { required: true })
 
 const tocOpen = ref(false)
 const searchOpen = ref(false)
+const lookOpen = ref(false)
+
+// A phone that is turned upright hides these buttons, and a window would hang at nothing, over the header.
+const hasButtons = useMediaQuery('(min-width: 48rem)')
+watch(hasButtons, () => {
+   tocOpen.value = searchOpen.value = lookOpen.value = false
+})
 
 function find(place: Found): void {
    searchOpen.value = false
@@ -40,8 +48,9 @@ function openChapter(chapter: string): void {
 </script>
 
 <template>
+   <!-- On a phone it hangs over the text, as the menu of the app does at the bottom. -->
    <header
-      class="flex items-center gap-2 rounded-b-2xl bg-panel pt-[calc(env(safe-area-inset-top)+0.5rem)] pr-[max(0.5rem,env(safe-area-inset-right))] pb-2.5 pl-[max(0.5rem,env(safe-area-inset-left))] shadow-float md:px-[max(1rem,env(safe-area-inset-left))]"
+      class="flex items-center gap-2 max-md:glass max-md:rounded-full max-md:p-1 md:rounded-b-2xl md:bg-panel md:px-[max(1rem,env(safe-area-inset-left))] md:pt-[calc(env(safe-area-inset-top)+0.5rem)] md:pb-2.5 md:shadow-float"
    >
       <AppIconButton :label="t('reader.toBook')" class="size-11" @click="$emit('back')"><IconChevronLeft /></AppIconButton>
       <div class="min-w-0 flex-1">
@@ -74,7 +83,7 @@ function openChapter(chapter: string): void {
             <template #content><TocList :items="toc" :current="chapter" @open="openChapter" /></template>
          </AppPopover>
          <!-- Under the list of fonts, which opens from the settings. -->
-         <AppPopover :label="t('reader.look')" large class="z-40 w-96">
+         <AppPopover v-model:open="lookOpen" :label="t('reader.look')" large class="z-40 w-96">
             <AppIconButton :label="t('reader.look')" class="data-[state=open]:bg-current/10"><IconSettings /></AppIconButton>
             <template #content><LookForm v-model="look" /></template>
          </AppPopover>

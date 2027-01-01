@@ -1,16 +1,19 @@
+import type { Status } from '../../../shared/books'
 import type { SignedIn } from '../../core/access'
-import type { Cut } from '../catalog/service'
+import type { Card, Cut } from '../catalog/service'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { STATUSES } from '../../../shared/books'
 import { ROLES } from '../../../shared/roles'
 import { allow } from '../../core/access'
 import { found } from '../../core/errors'
 import { part } from '../../core/parts'
 import { cropFields, imageAddress } from '../../core/pictures'
 import { changeSettings, readSettings } from '../../core/settings'
-import { listPersonalCards } from '../catalog/service'
-import { changePerson, createInvite } from './service'
+import { findCard, listPersonalCards } from '../catalog/service'
+import { activityOf } from '../player/service'
+import { changePerson, createInvite, removePerson } from './service'
 import { approvePerson, deleteInvite, findPerson, findPictureEdits, hasOpenInvite, listOpenInvites } from './store'
 
 export const registration = new Hono<SignedIn>()
@@ -53,25 +56,38 @@ const profile = z.object({
    handle: z.string().max(200).nullable().optional(),
 })
 
-// The shelves of a person the whole internet sees. What they read now stays with them.
-const OPEN_SHELVES = ['done', 'want'] as const
+// The whole internet sees it, so it holds nothing but this. How far the person has come in a book stays with them, unless they
+// have dropped it.
+const openBook = ({ id, title, cover, coverRatio, authors, year, century }: Card) => ({
+   id,
+   title,
+   cover,
+   coverRatio,
+   authors,
+   year,
+   century,
+})
 
-// The whole internet sees it, so it holds nothing but this.
-function openShelf(personId: string, status: (typeof OPEN_SHELVES)[number], cut: Cut) {
+function openShelf(personId: string, status: Status, cut: Cut) {
    const { books, ...rest } = listPersonalCards(personId, status, cut)
    return {
-      books: books.map(({ id, title, cover, coverRatio, authors, year, ownRating }) => ({
-         id,
-         title,
-         cover,
-         coverRatio,
-         authors,
-         year,
-         ownRating,
+      books: books.map((card) => ({
+         ...openBook(card),
+         ownRating: card.ownRating,
          status,
+         ...(status === 'dropped' && { percent: card.percent }),
       })),
       ...rest,
    }
+}
+
+function openActivity(personId: string) {
+   const activity = activityOf(personId)
+   if (activity === undefined) {
+      return null
+   }
+   const card = findCard(personId, activity.bookId)
+   return card === undefined ? null : { doing: activity.doing, book: openBook(card) }
 }
 
 export const people = new Hono<SignedIn>()
@@ -84,16 +100,31 @@ export const people = new Hono<SignedIn>()
       found(approvePerson(c.req.param('id')))
       return c.json({})
    })
+   .delete('/:id', allow('admin'), (c) => {
+      removePerson(c.req.param('id'), c.get('user').id)
+      return c.json({})
+   })
    // The public page, by the id of the person or by their handle, with the first books of every shelf.
    .get('/:address', (c) => {
       const person = found(findPerson(c.req.param('address')))
-      const done = openShelf(person.id, 'done', { from: 0 })
+      const reading = openShelf(person.id, 'reading', { from: 0 })
       const want = openShelf(person.id, 'want', { from: 0 })
-      return c.json({ ...person, done: done.books, want: want.books, totals: { done: done.total, want: want.total } })
+      const done = openShelf(person.id, 'done', { from: 0 })
+      const dropped = openShelf(person.id, 'dropped', { from: 0 })
+      return c.json({
+         ...person,
+         reading: reading.books,
+         want: want.books,
+         done: done.books,
+         dropped: dropped.books,
+         totals: { reading: reading.total, want: want.total, done: done.total, dropped: dropped.total },
+      })
    })
+   // Apart from the page: whoever looks at it asks for this again and again.
+   .get('/:address/now', (c) => c.json({ now: openActivity(found(findPerson(c.req.param('address'))).id) }))
    .get(
       '/:address/shelves/:status',
-      zValidator('param', z.object({ address: z.string(), status: z.enum(OPEN_SHELVES) })),
+      zValidator('param', z.object({ address: z.string(), status: z.enum(STATUSES) })),
       zValidator('query', part),
       (c) => {
          const { address, status } = c.req.valid('param')

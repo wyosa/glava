@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Book } from '~/lib/types'
 import { IconStarFilled } from '@tabler/icons-vue'
-import { count, decimal, duration, numberText, readingTime, yearText } from '~/lib/format'
+import { count, decimal, duration, numberText, publishedText, readingTime } from '~/lib/format'
 import { t } from '~/lib/i18n'
 
 const { book } = defineProps<{ book: Book }>()
@@ -12,7 +12,7 @@ const facts = computed(() => {
       { name: t('book.pages'), value: book.pages === null ? undefined : numberText(book.pages) },
       { name: t('book.readingTime'), value: book.pages === null ? undefined : readingTime(book.pages) },
       { name: t('book.length'), value: length > 0 ? duration(length) : undefined },
-      { name: t('book.year'), value: book.year === null ? undefined : yearText(book.year) },
+      { name: t('book.year'), value: publishedText(book, 'long') },
       { name: t('words.language'), value: book.language ? t(`languages.${book.language}`) : undefined },
       { name: t('book.age'), value: book.age === null ? undefined : `${book.age}+` },
    ].filter(({ value }) => value !== undefined)

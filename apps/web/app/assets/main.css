@@ -25,6 +25,7 @@
    --color-want: #e5243b;
    --color-reading: #f09000;
    --color-done: #53a98c;
+   --color-dropped: #7466a3;
 
    /* What lies over a picture is as dark in every theme, a veil lies over the page under a window. A dim is gray and light:
       the page only steps back for a moment. */
@@ -85,6 +86,7 @@
       --color-accent-soft: #3a2018;
       --color-danger: #ff6b7a;
       --color-want: #ff5a6b;
+      --color-dropped: #a397cb;
       --color-veil: rgb(0 0 0 / 0.6);
       --color-dim: rgb(0 0 0 / 0.5);
       --color-page: #0f1117;
@@ -135,10 +137,15 @@
    @apply border border-ink/8 bg-panel/75 shadow-float backdrop-blur-xl;
 }
 
-/* Since iOS 26 the bar with the clock takes its colour from a fixed strip at the top of the screen. What is fixed over the
-   whole screen does not count, and the bar would keep the colour of the page before. So such a window holds this strip in
-   the colour it begins with: clipped to its text, which it does not have, the strip is seen only by Safari. It must be
-   higher than 10 pixels and lie over everything. */
+/* The columns of a grid of books. The page of a person puts short shelves side by side on the same ones. */
+@utility book-columns {
+   @apply grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-5 md:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] md:gap-x-8;
+}
+
+/* Since iOS 26 a fixed strip at the top of the screen makes the bar with the clock flat, in the colour of the strip, instead
+   of the blur over a page that scrolls. That is right for a window over the whole screen where nothing scrolls, and it holds
+   this strip in the colour it begins with: clipped to its text, which it does not have, the strip is seen only by Safari.
+   It must be higher than 10 pixels and lie over everything. */
 @utility bar-strip {
    @apply pointer-events-none fixed inset-x-0 top-0 h-3 bg-clip-text;
 }
@@ -182,7 +189,10 @@
       display: none;
    }
 
-   /* A cover as a bound book: the edge of the spine, its fold, the lit top and the shaded bottom. */
+   /* A cover as a bound book: the edge of the spine, its fold, the lit top and the shaded bottom. Light shows only on a dark
+      cover, a pale one has no room to get lighter. So the shadow alone draws the whole shape: it deepens slowly towards the
+      fold and breaks off behind it, since an even band looks like a stripe of paint. It is a little warm, pure black turns
+      yellow paper green. */
    .book {
       @apply relative overflow-hidden;
       border-radius: 2px 4px 4px 2px;
@@ -192,19 +202,35 @@
       @apply pointer-events-none absolute inset-0;
       content: '';
       border-radius: inherit;
-      background: linear-gradient(
-         to right,
-         rgb(0 0 0 / 0.24),
-         rgb(0 0 0 / 0.16) 0.8%,
-         rgb(255 255 255 / 0.32) 1.2%,
-         rgb(255 255 255 / 0.12) 1.8%,
-         rgb(255 255 255 / 0.08) 2.8%,
-         rgb(0 0 0 / 0.16) 3.6%,
-         rgb(0 0 0 / 0.14) 4.5%,
-         rgb(255 255 255 / 0.22) 5.1%,
-         rgb(255 255 255 / 0.18) 5.6%,
-         transparent 7%
-      );
+      background:
+         linear-gradient(
+            to right,
+            transparent 0.6%,
+            rgb(255 255 255 / 0.32) 1.2%,
+            rgb(255 255 255 / 0.12) 1.8%,
+            rgb(255 255 255 / 0.08) 2.8%,
+            transparent 3.5%,
+            transparent 4.5%,
+            rgb(255 255 255 / 0.22) 5.1%,
+            rgb(255 255 255 / 0.18) 5.6%,
+            transparent 7%
+         ),
+         linear-gradient(
+            to right,
+            rgb(28 12 0 / 0.26),
+            rgb(28 12 0 / 0.16) 0.5%,
+            rgb(28 12 0 / 0.04) 1.1%,
+            rgb(28 12 0 / 0.03) 1.8%,
+            rgb(28 12 0 / 0.08) 2.6%,
+            rgb(28 12 0 / 0.16) 3.3%,
+            rgb(28 12 0 / 0.26) 3.9%,
+            rgb(28 12 0 / 0.3) 4.3%,
+            rgb(28 12 0 / 0.22) 4.6%,
+            rgb(28 12 0 / 0.1) 5%,
+            rgb(28 12 0 / 0.05) 5.6%,
+            rgb(28 12 0 / 0.02) 7%,
+            transparent 10%
+         );
       box-shadow:
          inset 0 0 0 0.5px rgb(0 0 0 / 0.12),
          inset 0 1px rgb(255 255 255 / 0.22),

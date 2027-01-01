@@ -1,7 +1,7 @@
 import type { Component } from 'vue'
 import type { Status } from '#shared/books'
 import type { MessageKey } from '~/lib/i18n'
-import { IconBook, IconBookFilled, IconCheck, IconHeart, IconHeartFilled } from '@tabler/icons-vue'
+import { IconBook, IconBookFilled, IconBookOff, IconCheck, IconHeart, IconHeartFilled } from '@tabler/icons-vue'
 
 interface StatusLook {
    name: MessageKey
@@ -22,4 +22,14 @@ export const statuses: Record<Status, StatusLook> = {
       color: 'text-reading',
    },
    done: { name: 'statuses.done', short: 'statuses.done', icon: IconCheck, picked: IconCheck, color: 'text-done' },
+   dropped: {
+      name: 'statuses.dropped',
+      short: 'statuses.dropped',
+      icon: IconBookOff,
+      picked: IconBookOff,
+      color: 'text-dropped',
+   },
 }
+
+// The place counts in a book that is being read and in one left in the middle.
+export const showsPlace = (status: Status | null | undefined): boolean => status === 'reading' || status === 'dropped'

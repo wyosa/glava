@@ -132,6 +132,8 @@ export const books = sqliteTable('books', {
    age: integer(),
    // Of the first publication; before our era it is negative.
    year: integer(),
+   // Of a work nobody can date to a year: 12 is the 12th century, -8 the 8th before our era. A book with a year has none.
+   century: integer(),
    language: text({ enum: LANGUAGE_CODES }),
    seriesId: text().references(() => series.id, { onDelete: 'set null' }),
    // The place in the series: 1, 2, and 1.5 for a story between them.

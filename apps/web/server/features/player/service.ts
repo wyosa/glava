@@ -2,7 +2,7 @@ import type { Command, Device, Message, Place, Playback } from '../../../shared/
 import type { TextAnswer, TextNews } from '../library/service'
 import { PING_EVERY, SILENCE, TELL_EVERY } from '../../../shared/player'
 import { refusal } from '../../core/errors'
-import { findPlace, hasRecording, linksToRead, saveAudioPosition, saveTextPosition } from '../library/service'
+import { findPlace, findTurnedBook, hasRecording, linksToRead, saveAudioPosition, saveTextPosition } from '../library/service'
 import { findPlayer, savePlayer } from './store'
 
 // A device that leaves without a goodbye, a phone that fell asleep for one, misses two pings.
@@ -10,6 +10,8 @@ const GONE = 2.5 * PING_EVERY
 // A line that breaks for a moment comes back sooner than this.
 const BACK_WITHIN = 3000
 const LATE = 1.5 * TELL_EVERY
+// The app is silent between two pages, and a large screen holds several minutes of slow reading.
+const ON_ONE_PAGE = 10 * 60_000
 
 interface Held extends Omit<Playback, 'age'> {
    // When the place was true, by the clock of the server.
@@ -204,7 +206,7 @@ export function report(userId: string, deviceId: string, news: Report): Playback
    const { keep, isPlaying, speed, sleep, n } = news
    const { bookId, fileId, ms } = placeOf(userId, room, news)
    const at = Date.now() - news.age
-   saveAudioPosition(userId, bookId, { fileId, ms, keep, at: new Date(at) })
+   saveAudioPosition(userId, bookId, { fileId, ms, keep, isPlaying, at: new Date(at) })
    if (held?.bookId !== bookId || held.speed !== speed) {
       savePlayer(userId, { bookId, speed })
    }
@@ -227,6 +229,23 @@ export function saveReading(userId: string, bookId: string, news: TextNews): Tex
       hold(room, { ...held, ...answer.voice, device: null, sleep: null, at: Date.now() })
    }
    return answer
+}
+
+interface Activity {
+   doing: 'listening' | 'reading'
+   bookId: string
+}
+
+// activityOf tells what the person is at right now: the sound goes on, or a page was turned not long ago and the app is
+// still open somewhere. Anybody on the internet may ask, so it only looks and opens no room.
+export function activityOf(userId: string): Activity | undefined {
+   const room = rooms.get(userId)
+   if (room?.held?.isPlaying === true) {
+      return { doing: 'listening', bookId: room.held.bookId }
+   }
+   const isHere = room !== undefined && room.connections.size > 0
+   const bookId = isHere ? findTurnedBook(userId, new Date(Date.now() - ON_ONE_PAGE)) : undefined
+   return bookId === undefined ? undefined : { doing: 'reading', bookId }
 }
 
 // close empties the player on all the devices, unless one of them plays: a late click must not stop it.

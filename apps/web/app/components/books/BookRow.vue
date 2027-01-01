@@ -2,12 +2,13 @@
 import type { Card } from '~/lib/types'
 import { IconAlignLeft2, IconHeadphones, IconStarFilled } from '@tabler/icons-vue'
 import BookCover from '~/components/books/BookCover.vue'
-import { decimal, duration, numberText, percentRead, yearText } from '~/lib/format'
+import { decimal, duration, numberText, percentRead, publishedText } from '~/lib/format'
 import { t } from '~/lib/i18n'
-import { statuses } from '~/lib/statuses'
+import { showsPlace, statuses } from '~/lib/statuses'
 
 const { book } = defineProps<{ book: Card }>()
 
+const published = computed(() => publishedText(book))
 const pages = computed(() => (book.pages === null ? undefined : t('format.pages', { n: numberText(book.pages) })))
 const formats = computed(() => [
    ...(book.hasText ? [{ name: t('words.text'), icon: IconAlignLeft2, size: pages.value }] : []),
@@ -16,7 +17,7 @@ const formats = computed(() => [
       : []),
 ])
 const status = computed(() => (book.status ? statuses[book.status] : undefined))
-const percent = computed(() => (book.status === 'reading' ? percentRead(book.percent ?? 0) : 0))
+const percent = computed(() => (showsPlace(book.status) ? percentRead(book.percent ?? 0) : 0))
 </script>
 
 <!-- Spans only: the row lies inside a link. On a phone the icons stand for the words that do not fit. -->
@@ -28,7 +29,7 @@ const percent = computed(() => (book.status === 'reading' ? percentRead(book.per
             <span class="min-w-0 flex-1">
                <span class="flex items-baseline gap-1">
                   <span class="truncate text-[15px] leading-5 font-medium">{{ book.title }}</span>
-                  <span v-if="book.year !== null" class="shrink-0 text-sm text-muted">{{ yearText(book.year) }}</span>
+                  <span v-if="published" class="shrink-0 text-sm text-muted">{{ published }}</span>
                </span>
                <span class="block truncate text-sm text-muted">{{ book.authors || t('book.noAuthor') }}</span>
             </span>

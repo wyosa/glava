@@ -21,6 +21,7 @@ const card = z.object({
    seriesNumber: z.number().min(0).max(999).nullable(),
    genres: z.array(z.string()),
    year: z.number().int().nullable(),
+   century: z.number().int().min(-30).max(30).nullable(),
    age: z.number().int().nullable(),
    language: z.enum(LANGUAGE_CODES).nullable(),
 })
@@ -59,7 +60,8 @@ const instructions = ({ language, names, bad, good }: (typeof writing)[Locale]) 
 - seriesNumber: the number of the book in its series in the order of reading, 1 for the first. If there is no series or the number is unknown, null.
 - genres: from one to four. Choose from the list of known genres first, and add a new one only if none of them fits.
 - year: the year when the work was first printed, in any language and in any country, in a magazine or as a book. Recall the history of the publication of this very work. If it was printed in parts, take the year of the first part. The year of writing, of a translation, of a later edition or of the audio recording is wrong. The date in the metadata almost always belongs to the edition or to the file, do not take it. If you do not remember the year exactly, leave null.
-- year of works that appeared before book printing: the time they were created, not the first printed edition. If the exact year is unknown, take the generally accepted approximate date. Write a year before our era as a negative number: 442 BC is -442.
+- year of works that appeared before book printing: the time they were created, not the first printed edition. Take a year, even an approximate one, only if historians name it for this very work: about 442 BC for "Antigone" is -442. Never turn a century into a year. Write a year before our era as a negative number.
+- century: only for works that historians date to a century and not to a year, as "The Odyssey" or "Beowulf". It is the number of the century when the work was created, negative before our era: the 8th century BC is -8, the 12th century is 12. If the dates differ, take the most accepted one. If there is a year, or if there is an exact year and you do not remember it, century is null.
 - age: the age rating: 0, 6, 12, 16 or 18.
 - language: the language of this edition, not of the original. If there are no files, it is the language of the title in card.
 - What you do not know for certain, leave null or empty. Do not make anything up.
@@ -86,6 +88,14 @@ async function readFiles(bookId: string) {
    return { names: files.map(({ name }) => name), epub, tags }
 }
 
+type Answer = z.infer<typeof card>
+
+// The model is told to give one of the two dates, but only this makes sure of it.
+const oneDate = ({ year, century }: Answer) => ({ year, century: year === null ? century : null })
+
+const isBlank = ({ description, year, century, genres }: Answer): boolean =>
+   description === '' && year === null && century === null && genres.length === 0
+
 // suggestCard fills the form of a book, not the book: a person looks it over and saves it. The form comes along, because
 // what is typed there may not be saved yet.
 export async function suggestCard(bookId: string, { title, authors }: NamedBook, spoken: Locale) {
@@ -104,11 +114,16 @@ export async function suggestCard(bookId: string, { title, authors }: NamedBook,
    const answer = await ask(card, instructions(writingFor(spoken)), JSON.stringify(material))
    // Now and then the model puts "..." where it should tell about the book.
    const description = /\p{L}/u.test(answer.description) ? withoutDashes(answer.description) : ''
-   const suggestion = { ...answer, description, cover: (epub?.cover && (await saveImage(epub.cover))) ?? null }
+   const suggestion = {
+      ...answer,
+      ...oneDate(answer),
+      description,
+      cover: (epub?.cover && (await saveImage(epub.cover))) ?? null,
+   }
    if (hasFiles) {
       return suggestion
    }
-   if (description === '' && answer.year === null && answer.genres.length === 0) {
+   if (isBlank(suggestion)) {
       throw refusal(404, 'bookUnknownToModel')
    }
    // Nothing is known of the names but what the person typed, so the form keeps them.

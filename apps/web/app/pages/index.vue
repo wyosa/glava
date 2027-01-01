@@ -12,6 +12,7 @@ import { useBookList, useFilterOptions } from '~/composables/useBooks'
 import { useTyping } from '~/composables/useTyping'
 import { t } from '~/lib/i18n'
 import { queryText } from '~/lib/query'
+import { toTop } from '~/lib/scroll'
 
 const route = useRoute()
 const filter = computed(() => ({
@@ -31,13 +32,7 @@ watch([filter, isPlaceholderData], () => {
 })
 // New books are seen from the first one. After the page has changed, but before BookGrid looks where its cards have come to:
 // they glide from where they were on the screen.
-watch(
-   answered,
-   () => {
-      window.scrollTo(0, 0)
-   },
-   { flush: 'post' },
-)
+watch(answered, toTop, { flush: 'post' })
 
 const { options: genres } = useFilterOptions('genre')
 const { options: authors } = useFilterOptions('author')
@@ -55,7 +50,7 @@ useHead({ title: () => chosen.value ?? t('home.title') })
 
 <template>
    <div>
-      <SearchBox class="md:hidden" />
+      <SearchBox class="md:hidden" @list="toTop" />
       <template v-if="books">
          <h1 class="mt-6 mb-5 text-[22px] font-bold md:mt-0 md:text-2xl">
             {{ chosen ?? t('nav.allBooks') }} <AppCount :n="total" />

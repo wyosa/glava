@@ -31,8 +31,9 @@ async function commit(to: number): Promise<void> {
 </script>
 
 <template>
+   <!-- On a phone it hangs over the text, as the header does. -->
    <footer
-      class="rounded-t-2xl bg-panel pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-float pt-3 md:pt-1.5 md:px-[max(1.5rem,env(safe-area-inset-left))]"
+      class="max-md:glass max-md:mx-5 max-md:mb-[max(0.5rem,env(safe-area-inset-bottom))] max-md:rounded-[1.25rem] max-md:px-4 max-md:pt-2 max-md:pb-3 md:rounded-t-2xl md:bg-panel md:px-[max(1.5rem,env(safe-area-inset-left))] md:pt-1.5 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:shadow-float"
    >
       <button type="button" class="flex h-10 w-full items-center gap-3 text-sm md:hidden" @click="$emit('toc')">
          <IconList class="shrink-0" />

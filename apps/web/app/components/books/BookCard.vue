@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import type { ActiveJob, CardLike } from '~/lib/types'
-import { IconAlignLeft2, IconCheck, IconHeadphones, IconHeart, IconHeartFilled, IconStarFilled } from '@tabler/icons-vue'
+import {
+   IconAlignLeft2,
+   IconBookOff,
+   IconCheck,
+   IconHeadphones,
+   IconHeart,
+   IconHeartFilled,
+   IconStarFilled,
+} from '@tabler/icons-vue'
 import { NuxtLink } from '#components'
 import BookCover from '~/components/books/BookCover.vue'
 import BookJob from '~/components/books/BookJob.vue'
@@ -9,9 +17,10 @@ import AppRefusal from '~/components/ui/AppRefusal.vue'
 import { useAction } from '~/composables/useAction'
 import { useBookMarks } from '~/composables/useBooks'
 import { useSession } from '~/composables/useSession'
-import { decimal, yearText } from '~/lib/format'
+import { decimal, publishedText } from '~/lib/format'
 import { t } from '~/lib/i18n'
 import { numberInSeries } from '~/lib/series'
+import { showsPlace } from '~/lib/statuses'
 
 // personal: the card stands on the page of a person and shows their rating, not the marks of who looks.
 // editing: the card stands in the admin section, leads to the form and tells when there is nothing to read yet.
@@ -39,6 +48,7 @@ const link = computed(() =>
       : { to: { name: editing ? ('admin-books-id' as const) : ('books-id' as const), params: { id: book.id } } },
 )
 const byline = computed(() => (numbered && numberInSeries(book.seriesNumber)) || book.authors || t('book.noAuthor'))
+const published = computed(() => publishedText(book))
 const hasFiles = computed(() => book.hasText || book.hasAudio)
 </script>
 
@@ -54,6 +64,13 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
                :title="t('statuses.done')"
             >
                <IconCheck class="size-4.5" stroke="3" />
+            </span>
+            <span
+               v-else-if="status === 'dropped'"
+               class="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-dropped text-white"
+               :title="t('statuses.dropped')"
+            >
+               <IconBookOff class="size-4.5" />
             </span>
             <button
                v-else-if="status !== 'reading'"
@@ -74,7 +91,7 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
          <div class="relative h-4">
             <!-- It lies in the gap, so the title stays level with the others of the line. -->
             <AppProgress
-               v-if="!editing && book.status === 'reading' && book.percent"
+               v-if="!editing && showsPlace(book.status) && book.percent"
                :value="book.percent"
                :label="t('book.progress')"
                reading
@@ -89,8 +106,8 @@ const hasFiles = computed(() => book.hasText || book.hasAudio)
                class="truncate outline-none after:absolute after:inset-0 after:rounded-sm after:outline-offset-4 after:outline-primary focus-visible:after:outline-2"
                >{{ book.title }}</component
             >
-            <span v-if="book.year" class="shrink-0 font-normal text-muted" :class="small ? 'text-[13px]' : 'text-sm'">{{
-               yearText(book.year)
+            <span v-if="published" class="shrink-0 font-normal text-muted" :class="small ? 'text-[13px]' : 'text-sm'">{{
+               published
             }}</span>
          </h3>
          <p class="truncate text-muted" :class="small ? 'text-[13px]' : 'text-sm'">{{ byline }}</p>

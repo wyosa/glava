@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Status } from '#shared/books'
 import type { Book } from '~/lib/types'
 import {
    IconArrowRight,
@@ -26,6 +27,7 @@ import { downloadUrl } from '~/lib/files'
 import { percentRead } from '~/lib/format'
 import { t } from '~/lib/i18n'
 import { nextInSeries } from '~/lib/series'
+import { showsPlace } from '~/lib/statuses'
 
 const { book } = defineProps<{ book: Book }>()
 const player = usePlayer()
@@ -43,6 +45,14 @@ const status = computed(() => (pickedStatus.value === undefined ? (book.progress
 const plays = computed(() => player.isPlaying && player.book?.id === book.id)
 const next = computed(() => (book.progress?.status === 'done' ? nextInSeries(book) : undefined))
 const percent = computed(() => percentRead(book.progress?.percent ?? 0))
+
+function pick(picked: Status | null): void {
+   // A sound that goes on would make it a book being read again.
+   if (picked === 'dropped' && plays.value) {
+      player.pause()
+   }
+   void mark({ id: book.id, status: picked })
+}
 </script>
 
 <template>
@@ -72,12 +82,12 @@ const percent = computed(() => percentRead(book.progress?.percent ?? 0))
 
       <TextPicker v-if="texts.length > 1" v-model:open="pickerOpen" :book="book" />
 
-      <div v-if="book.progress?.status === 'reading' && percent > 0">
+      <div v-if="showsPlace(book.progress?.status) && percent > 0">
          <AppProgress :value="percent / 100" :label="t('book.progress')" reading />
          <p class="mt-1.5 text-sm text-muted">{{ t('book.progressPercent', { percent }) }}</p>
       </div>
 
-      <StatusPicker :status="status" @pick="mark({ id: book.id, status: $event })" />
+      <StatusPicker :status="status" @pick="pick" />
 
       <div class="flex items-center justify-between">
          <span class="text-sm text-muted">{{ t('book.yourRating') }}</span>

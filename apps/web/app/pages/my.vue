@@ -17,7 +17,7 @@ type Tab = Status | 'saved'
 
 const { data: counts } = useShelves()
 const tabs = computed(() => [
-   ...(['reading', 'want', 'done'] as const).map((value) => ({
+   ...(['reading', 'want', 'done', 'dropped'] as const).map((value) => ({
       value,
       label: t(statuses[value].name),
       count: counts.value?.[value],

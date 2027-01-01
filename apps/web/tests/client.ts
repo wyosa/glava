@@ -68,6 +68,7 @@ export const emptyBook = {
    cover: null,
    age: null,
    year: null,
+   century: null,
    language: null,
    series: null,
    authors: [],

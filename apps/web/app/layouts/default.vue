@@ -22,7 +22,8 @@ const space = computed(() => {
 </script>
 
 <template>
-   <div>
+   <!-- The document behind it may have the colour of the bar with the clock. -->
+   <div class="min-h-dvh bg-page">
       <AppHeader v-if="user" />
       <GuestHeader v-else />
       <main class="mx-auto max-w-page px-4 pt-[calc(env(safe-area-inset-top)+1rem)] md:px-6 md:pt-3" :class="space">

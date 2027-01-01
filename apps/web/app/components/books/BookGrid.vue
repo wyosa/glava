@@ -47,7 +47,7 @@ function lift(): void {
       leave-active-class="pointer-events-none transition-opacity duration-200 ease-out"
       leave-to-class="opacity-0"
       move-class="z-1 transition-transform duration-400 ease-in-out"
-      class="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-5 gap-y-7 md:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] md:gap-x-8 md:gap-y-11"
+      class="book-columns grid gap-y-7 md:gap-y-11"
       @before-leave="lift"
    >
       <BookCard

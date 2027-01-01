@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { Role } from '#shared/roles'
+import { IconTrash } from '@tabler/icons-vue'
 import { isRealEmail } from '#shared/providers'
 import AppAvatar from '~/components/ui/AppAvatar.vue'
 import AppButton from '~/components/ui/AppButton.vue'
+import AppConfirm from '~/components/ui/AppConfirm.vue'
 import AppCount from '~/components/ui/AppCount.vue'
+import AppIconButton from '~/components/ui/AppIconButton.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import AppSelect from '~/components/ui/AppSelect.vue'
@@ -14,7 +17,7 @@ import { t } from '~/lib/i18n'
 import { roleOptions } from '~/lib/roles'
 
 const { user: me } = useSession()
-const { users, total, error: loadError, refetch, setRole, setBan, approve } = useUsers()
+const { users, total, error: loadError, refetch, setRole, setBan, approve, remove } = useUsers()
 // Those who wait for an answer come first.
 const people = computed(() => users.value?.toSorted((one, other) => Number(one.approved) - Number(other.approved)))
 
@@ -25,12 +28,13 @@ const { error: banError, run: changeBan } = useAction(async (userId: string, ban
    setBan.mutateAsync({ userId, banned }),
 )
 const { error: approvalError, run: letIn } = useAction(approve.mutateAsync)
+const { error: removeError, run: drop } = useAction(remove.mutateAsync)
 </script>
 
 <template>
    <section class="space-y-4">
       <h2 class="text-xl leading-10 font-bold">{{ t('words.people') }} <AppCount :n="total" /></h2>
-      <AppRefusal :text="roleError || banError || approvalError" />
+      <AppRefusal :text="roleError || banError || approvalError || removeError" />
       <AppLoading v-if="!people" :error="loadError" class="py-10" @retry="refetch()" />
       <ul v-else class="divide-y divide-line rounded-2xl border border-line">
          <li v-for="user in people" :key="user.id" class="flex flex-wrap items-center gap-3 p-4">
@@ -48,7 +52,7 @@ const { error: approvalError, run: letIn } = useAction(approve.mutateAsync)
                </p>
                <p class="truncate text-sm text-muted">{{ isRealEmail(user.email) ? user.email : t('users.noEmail') }}</p>
             </div>
-            <!-- Nobody changes the role or the ban of their own account: the library would lose its admin. -->
+            <!-- Nobody changes the role of their own account, bans or deletes it: the library would lose its admin. -->
             <template v-if="user.id !== me?.id">
                <AppSelect
                   :label="t('words.role')"
@@ -60,6 +64,16 @@ const { error: approvalError, run: letIn } = useAction(approve.mutateAsync)
                <AppButton variant="soft" @click="changeBan(user.id, !user.banned)">{{
                   user.banned ? t('users.unban') : t('users.ban')
                }}</AppButton>
+               <AppConfirm
+                  :title="t('admin.deleteNamed', { name: user.name })"
+                  :text="t('users.deleteText')"
+                  :action="t('common.delete')"
+                  @confirm="drop(user.id)"
+               >
+                  <AppIconButton :label="t('common.deleteNamed', { name: user.name })" class="-mx-2 text-muted"
+                     ><IconTrash class="size-5"
+                  /></AppIconButton>
+               </AppConfirm>
             </template>
          </li>
       </ul>

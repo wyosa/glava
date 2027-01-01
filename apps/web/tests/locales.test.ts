@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { count, decimal, megabytes, yearText } from '../app/lib/format'
+import { count, decimal, megabytes, publishedText, yearText } from '../app/lib/format'
 import { locale, pickLocale } from '../app/lib/i18n'
 import { placeInSeries } from '../app/lib/series'
 import en from '../app/locales/en.json'
@@ -82,6 +82,10 @@ test('numbers and years are written as the language does', () => {
    expect(decimal(4.5)).toBe('4,5')
    expect(megabytes(1536 * 1024 * 1024)).toBe('1,5 ГБ')
    expect(yearText(-442)).toBe('442\u00A0до\u00A0н.\u00A0э.')
+   expect(publishedText({ century: -8 }, 'long')).toBe('VIII\u00A0век\u00A0до\u00A0н.\u00A0э.')
+   expect([1, 4, 9, 12, 14, 19, 21, 30].map((century) => publishedText({ century }))).toEqual(
+      ['I', 'IV', 'IX', 'XII', 'XIV', 'XIX', 'XXI', 'XXX'].map((number) => `${number}\u00A0в.`),
+   )
 })
 
 test('the place in a series is a word up to ten, then a number', () => {

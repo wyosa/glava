@@ -56,7 +56,7 @@ export const themeColors: Record<Theme, { page: string; ink: string; link: strin
    dark: { page: '#07090f', ink: '#c9cad3', link: '#9aa0ff', mark: '#5c4a12' },
 }
 
-// The bar with the clock is out of reach for the shade that turns the brightness down, so it takes the colour the page has
+// The colour of the bar with the clock lies over the shade that turns the brightness down, so it is the colour the page has
 // under that shade. Counted here, because theme-color does not understand color-mix().
 export function barColor({ theme, brightness }: ReaderLook): string {
    const channels = themeColors[theme].page.match(/\w\w/g) ?? []
@@ -95,11 +95,7 @@ export function shareOf(look: ReaderLook, size: Size): number {
    return Math.min(100, Math.max(narrowestShare(size.width), share))
 }
 
-function verticalMargin(look: ReaderLook, size: Size): number {
-   if (look.flow === 'scrolled') {
-      // Room for the buttons to the neighbouring chapters.
-      return 112
-   }
+function verticalMargin(size: Size): number {
    if (size.height < 500) {
       return 40
    }
@@ -116,14 +112,27 @@ interface PageLayout {
    margin: number
 }
 
+// The header of the reader is a little lower than that.
+const HEADER = 72
+
+export interface ScrolledLayout {
+   // The width of the text in pixels.
+   column: number
+   // The space over a section, which is also how far from the top of the screen a place opens.
+   lead: number
+}
+
+// bar is how much of the top lies under the clock of a phone: the text scrolls there, but does not begin there.
+export const scrolledLayout = (look: ReaderLook, size: Size, bar = 0): ScrolledLayout => ({
+   column: (size.width * shareOf(look, size)) / 100 - 2 * sideOf(look, size),
+   lead: HEADER + bar,
+})
+
 export function pageLayout(look: ReaderLook, size: Size): PageLayout {
    const { width, height } = size
-   const margin = verticalMargin(look, size)
+   const margin = verticalMargin(size)
    const total = (width * shareOf(look, size)) / 100
    const side = sideOf(look, size)
-   if (look.flow === 'scrolled') {
-      return { columns: 1, column: total - 2 * side, gap: (side / (width + side)) * 100, margin }
-   }
    const isSpread = width > height && (total >= SPREAD_WIDTH || total >= height * SPREAD_RATIO)
    const columns = isSpread ? 2 : 1
    const space = isSpread ? Math.max(SPREAD_SIDE, side) : side

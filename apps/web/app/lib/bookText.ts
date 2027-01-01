@@ -69,6 +69,113 @@ export function rangeOf(doc: Document, { from, to }: Pick<Span, 'from' | 'to'>):
    return range
 }
 
+const isPicture = (element: Element) => /^(?:img|svg|video)$/i.test(element.localName)
+
+// seenIn finds the words between two heights of a section, which are counted from its top. Where there are none it answers
+// with the picture that stands there, or with the beginning of the section.
+export function seenIn(doc: Document, top: number, bottom: number): Range {
+   const range = doc.createRange()
+   range.setStart(doc.body, 0)
+   range.collapse(true)
+   const boxOf = (node: Node, from: number, to: number) => {
+      const part = doc.createRange()
+      part.setStart(node, from)
+      part.setEnd(node, to)
+      return part.getBoundingClientRect()
+   }
+   const isSeen = (box: DOMRect) => box.bottom > top && box.top < bottom
+   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+         const text = node as Text
+         return text.data.trim() !== '' && isSeen(boxOf(text, 0, text.length)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
+      }
+      const box = (node as Element).getBoundingClientRect()
+      // An element without a height may still hold others that have it.
+      if (box.height > 0 && !isSeen(box)) {
+         return NodeFilter.FILTER_REJECT
+      }
+      return isPicture(node as Element) && box.height > 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
+   })
+   const nodes: Node[] = []
+   while (walker.nextNode()) {
+      nodes.push(walker.currentNode)
+   }
+   const [first, last] = [nodes[0], nodes.at(-1)]
+   if (first === undefined || last === undefined) {
+      return range
+   }
+   if (first.nodeType === Node.TEXT_NODE) {
+      const { length } = first as Text
+      range.setStart(
+         first,
+         firstWhere(length, (end) => boxOf(first, 0, end + 1).bottom > top),
+      )
+   } else {
+      range.setStartBefore(first)
+   }
+   if (last.nodeType === Node.TEXT_NODE) {
+      const { length } = last as Text
+      range.setEnd(
+         last,
+         firstWhere(length, (start) => boxOf(last, start, length).top >= bottom),
+      )
+   } else {
+      range.setEndAfter(last)
+   }
+   return range
+}
+
+// firstWhere halves the way to the first number that fits, when all the numbers after it fit as well.
+function firstWhere(end: number, fits: (n: number) => boolean): number {
+   let [from, to] = [0, end]
+   while (from < to) {
+      const middle = Math.floor((from + to) / 2)
+      if (fits(middle)) {
+         to = middle
+      } else {
+         from = middle + 1
+      }
+   }
+   return from
+}
+
+// topOf tells how far a place is from the top of its section. A place between two letters has no size, so the letter after
+// it, or what it stands in, answers for it.
+export function topOf(at: Range | Element): number | undefined {
+   const sized = (rects: DOMRectList) => [...rects].find(({ width, height }) => width > 0 && height > 0)?.top
+   if (!('startContainer' in at)) {
+      return sized(at.getClientRects()) ?? at.getBoundingClientRect().top
+   }
+   const { startContainer: node, startOffset: offset } = at
+   if (node.nodeType !== Node.TEXT_NODE) {
+      const child = node.childNodes[offset] ?? node
+      const owner = child.nodeType === Node.ELEMENT_NODE ? (child as Element) : child.parentElement
+      return sized(at.getClientRects()) ?? owner?.getBoundingClientRect().top
+   }
+   const rest = node.ownerDocument!.createRange()
+   rest.setStart(node, offset)
+   rest.setEnd(node, (node as Text).length)
+   return sized(rest.getClientRects()) ?? sized(at.getClientRects()) ?? node.parentElement?.getBoundingClientRect().top
+}
+
+// letterUnder finds the letter at a height of a section, the first one of its line.
+export function letterUnder(doc: Document, y: number): Range | undefined {
+   const { left } = doc.body.getBoundingClientRect()
+   const range = doc.createRange()
+   // Safari has learned the newer of the two only lately.
+   if ('caretPositionFromPoint' in doc) {
+      const found = doc.caretPositionFromPoint(left + 1, y)
+      if (found !== null) {
+         range.setStart(found.offsetNode, found.offset)
+      }
+      return found === null ? undefined : range
+   }
+   return (
+      (doc as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null }).caretRangeFromPoint?.(left + 1, y) ??
+      undefined
+   )
+}
+
 const toLine = (text: string | null) => (text ?? '').replaceAll(/\s+/g, ' ').trim()
 
 // The marks of notes: «[12]», «*», «iv».

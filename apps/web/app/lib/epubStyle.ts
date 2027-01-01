@@ -80,8 +80,21 @@ export function epubStyle(look: ReaderLook): [before: string, after: string] {
       h1, h2, h3, h4, h5, h6 {
          --text-align: start;
       }
+      /* What is wider than the page would lie over the words of the next ones, and its end could not be reached. */
+      :where(body *) {
+         max-width: 100%;
+      }
+      td, th {
+         overflow-wrap: anywhere;
+      }
    `
    const after = `
+      /* An iPhone enlarges the text of what is wider than it stands, every paragraph in its own way, and then neither the
+         size nor the margins the person has chosen are seen. The page forbids it, but its frames do not know that. */
+      html, body {
+         -webkit-text-size-adjust: 100% !important;
+         text-size-adjust: 100% !important;
+      }
       html {
          color-scheme: ${look.theme === 'dark' || look.theme === 'gray' ? 'dark' : 'light'};
          background: ${page};

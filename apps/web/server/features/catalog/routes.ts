@@ -35,6 +35,8 @@ const book = z.object({
    cover: image,
    age: whole(0, 18),
    year: whole(-3000, 3000),
+   // Left out by an older form, it stays as it is, unless the form has a year.
+   century: whole(-30, 30).optional(),
    language: z.enum(LANGUAGE_CODES).nullable(),
    series: name.nullable(),
    // Left out by an older form, it stays as it is.

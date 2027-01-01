@@ -5,12 +5,21 @@ import { bookTitle, playingTitle } from '../app/lib/titles'
 const martin = { name: 'Джордж Мартин', role: 'author' } as const
 
 test('a book is named by its author, title and year', () => {
-   expect(bookTitle({ title: 'Битва королей', year: 2008, authors: [martin] })).toBe('Джордж Мартин. Битва королей (2008)')
+   expect(bookTitle({ title: 'Битва королей', year: 2008, century: null, authors: [martin] })).toBe(
+      'Джордж Мартин. Битва королей (2008)',
+   )
+})
+
+test('a work of an unknown year is named with its century', () => {
+   const authors = [{ name: 'Гомер', role: 'author' as const }]
+   expect(bookTitle({ title: 'Одиссея', year: null, century: -8, authors })).toBe('Гомер. Одиссея (8th\u00A0c.\u00A0BC)')
 })
 
 test('a book without a year or an author is named by the rest', () => {
-   expect(bookTitle({ title: 'Битва королей', year: null, authors: [martin] })).toBe('Джордж Мартин. Битва королей')
-   expect(bookTitle({ title: 'Битва королей', year: 2008, authors: [] })).toBe('Битва королей (2008)')
+   expect(bookTitle({ title: 'Битва королей', year: null, century: null, authors: [martin] })).toBe(
+      'Джордж Мартин. Битва королей',
+   )
+   expect(bookTitle({ title: 'Битва королей', year: 2008, century: null, authors: [] })).toBe('Битва королей (2008)')
 })
 
 test('the name of a book has all its authors, but no translators or narrators', () => {
@@ -20,7 +29,7 @@ test('the name of a book has all its authors, but no translators or narrators', 
       { name: 'Борис Стругацкий', role: 'author' },
       { name: 'Анна Иванова', role: 'translator' },
    ] as const
-   expect(bookTitle({ title: 'Пикник на обочине', year: 1972, authors: [...authors] })).toBe(
+   expect(bookTitle({ title: 'Пикник на обочине', year: 1972, century: null, authors: [...authors] })).toBe(
       'Аркадий Стругацкий, Борис Стругацкий. Пикник на обочине (1972)',
    )
 })

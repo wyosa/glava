@@ -6,7 +6,7 @@ definePageMeta({ roles: ['admin'] })
 </script>
 
 <template>
-   <div class="grid items-start gap-10 lg:grid-cols-2">
+   <div class="grid grid-cols-1 items-start gap-10 lg:grid-cols-2">
       <InviteList />
       <UserList />
    </div>

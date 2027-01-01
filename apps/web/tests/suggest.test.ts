@@ -96,6 +96,14 @@ test('without files the title and the author typed in the form are enough', asyn
    expect(await suggestion.json()).toMatchObject({ title: '', authors: [], year: 1961, cover: null })
    expect(JSON.parse(asked)).toMatchObject({ card: { title: 'Солярис', authors: [lem] }, files: [] })
 
+   // A work is dated by one of the two, whatever the model says.
+   const dated = async (dates: object) => {
+      answer = { ...empty, title: 'Одиссея', ...dates }
+      return (await suggest('Одиссея', [{ name: 'Гомер', role: 'author' }])).json()
+   }
+   expect(await dated({ century: -8 })).toMatchObject({ year: null, century: -8 })
+   expect(await dated({ year: -442, century: -5 })).toMatchObject({ year: -442, century: null })
+
    answer = { ...empty, title: 'Солярис', description: '...', language: 'ru' }
    expect((await suggest('Солярис', [lem])).status).toBe(404)
 })

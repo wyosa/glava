@@ -67,12 +67,15 @@ How to run, check and deploy the app: `README.md`.
 - A place in the text is the number of the EPUB section and the share of its letters before the place. `server/core/epub.ts` and `app/lib/bookText.ts` count letters the same way: change both.
 - `readProgress` in `server/features/library/service.ts` chooses between the place in the text and in the audio: the newer one wins. An edition in requests is `textId`; older apps do not send it.
 - `readingTime` in `app/lib/format.ts` depends on the page size in `server/core/epub.ts`: change both.
-- `app/lib/bookPages.ts` counts pages in a second, hidden `foliate-paginator`. Give it the same look, size and language as the book on the screen.
+- foliate only cuts a book into pages. A book that is scrolled is one strip of all its sections, `app/lib/bookStrip.ts`: the frames near the screen are open, the others are boxes of the same height. A person never meets the end of a chapter, and nothing above the screen changes its height while the strip moves: an iPhone would stop it.
+- `app/lib/bookPages.ts` counts pages in a second, hidden `foliate-paginator`, and the strip measures its sections in a hidden frame. Give both the same look, size and language as the book on the screen.
+- A frame of a book inherits no styles of the page. Without `text-size-adjust` in `app/lib/epubStyle.ts` an iPhone that lies enlarges its text by itself, over the size the person has chosen.
 - In a book listen to `touchend`: the iPhone sends no `click` on plain text.
 - A request a book needs to open offline goes both into `pwa.ts` and `app/lib/caches.ts`. The service worker never reloads the page by itself.
 - `shared/crop.ts` draws both the preview and the finished file with one matrix. `PublicPage` repeats the proportions of `shapes` in its classes: change both.
 - The address of an uncropped picture goes only to its owner. `AppPicture` shows everything that may move.
-- The page can only color the status bar of the iPhone: `theme-color` before iOS 26, the background of a fixed strip at the top after it. Whatever covers the whole screen holds a `bar-strip` in its colour, or the bar keeps the colour of the page before. Check `BookBackdrop.vue` in both Chrome and Safari.
+- Bring a page to its top with `toTop` from `app/lib/scroll.ts`, never with `scrollTo(0, 0)`: an iPhone ignores that while less than the height of its clock is scrolled away.
+- Since iOS 26 a page scrolls under the clock of an iPhone behind a blur of the system, tinted with the background of the document: `useBarColor` sets it, and `theme-color` for other browsers. Anything `fixed` or `sticky` across the top turns the blur into a flat fill, and a `backdrop-filter` there does too. So the reader lies under zero, and only a window where nothing scrolls holds a `bar-strip` in its colour. Check `BookBackdrop.vue` in both Chrome and Safari.
 
 ## Checks
 

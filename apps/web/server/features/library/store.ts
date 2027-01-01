@@ -1,5 +1,5 @@
 import type { Status } from '../../../shared/books'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import { db } from '../../core/db'
 import { files, positionHistory, progress, ratings, textPlaces } from '../../core/schema'
 
@@ -53,6 +53,18 @@ export function listPages(userId: string, bookId: string) {
       .innerJoin(files, eq(files.id, textPlaces.fileId))
       .where(and(eq(textPlaces.userId, userId), eq(files.bookId, bookId)))
       .all()
+}
+
+// findTurnedBook names the book whose page the person has turned last, if that was after the moment.
+export function findTurnedBook(userId: string, after: Date): string | undefined {
+   return db
+      .select({ bookId: files.bookId })
+      .from(textPlaces)
+      .innerJoin(files, eq(files.id, textPlaces.fileId))
+      .where(and(eq(textPlaces.userId, userId), gt(textPlaces.updatedAt, after)))
+      .orderBy(desc(textPlaces.updatedAt))
+      .limit(1)
+      .get()?.bookId
 }
 
 export function savePage(page: typeof textPlaces.$inferInsert): void {

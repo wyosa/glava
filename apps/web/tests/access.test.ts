@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
+import { db } from '../server/core/db'
+import { accounts, progress, ratings, sessions } from '../server/core/schema'
 import { changeSettings } from '../server/core/settings'
 import { createInvite, inviteFirstAdmin } from '../server/features/users/service'
-import { link, register, send, sessionOf, signIn } from './client'
+import { addBook, link, register, send, sessionOf, signIn } from './client'
 
 describe('registration', () => {
    test('is closed without an invite', async () => {
@@ -199,5 +202,63 @@ describe('roles', () => {
       expect(await sessionOf(user.cookie)).toBeNull()
       // The app finds the words by this code.
       expect((await signIn('banned')).landed).toContain('/login?error=BANNED_USER')
+   })
+})
+
+describe('a deleted person', () => {
+   const remove = async (cookie: string, id: string) => (await send('DELETE', `/people/${id}`, { cookie })).status
+
+   test('is deleted by an admin only, and never by themselves', async () => {
+      const admin = await register('remover', 'admin')
+      const editor = await register('no remover', 'editor')
+      const user = await register('bystander', 'user')
+      expect(await remove('', user.id)).toBe(401)
+      expect(await remove(user.cookie, user.id)).toBe(403)
+      expect(await remove(editor.cookie, user.id)).toBe(403)
+      expect(await remove(admin.cookie, admin.id)).toBe(403)
+      // The way of Better Auth would leave the invites behind.
+      const around = await send('POST', '/auth/admin/remove-user', { cookie: admin.cookie, body: { userId: user.id } })
+      expect(around.ok).toBe(false)
+      for (const { cookie } of [admin, editor, user]) {
+         expect(await sessionOf(cookie)).not.toBeNull()
+      }
+   })
+
+   test('leaves nothing behind but the books, and comes back as somebody new', async () => {
+      const admin = await register('cleaner', 'admin')
+      const person = await register('leaver', 'editor')
+      const book = await addBook(person.cookie, {})
+      await send('PUT', '/people/me', { cookie: person.cookie, body: { name: 'leaver', handle: 'leaver' } })
+      await send('PUT', `/my/books/${book}/status`, { cookie: person.cookie, body: { status: 'done' } })
+      await send('PUT', `/my/books/${book}/rating`, { cookie: person.cookie, body: { value: 5 } })
+      const rowsOf = (id: string) =>
+         [accounts, sessions, progress, ratings].map((table) => db.$count(table, eq(table.userId, id)))
+      expect(await Promise.all(rowsOf(person.id))).toEqual([1, 1, 1, 1])
+
+      expect(await remove(admin.cookie, person.id)).toBe(200)
+      expect(await Promise.all(rowsOf(person.id))).toEqual([0, 0, 0, 0])
+      expect(await sessionOf(person.cookie)).toBeNull()
+      expect((await send('GET', '/people/leaver')).status).toBe(404)
+      expect((await send('GET', `/books/${book}`, { cookie: admin.cookie })).status).toBe(200)
+      expect(await remove(admin.cookie, person.id)).toBe(404)
+
+      expect((await signIn('leaver')).landed).toContain('/login?error=invite_required')
+      const again = await register('leaver', 'user')
+      expect(again.id).not.toBe(person.id)
+   })
+
+   test('takes their open invites along', async () => {
+      const admin = await register('stays', 'admin')
+      const leaving = await register('leaves', 'admin')
+      const invite = async (cookie: string) =>
+         ((await (await send('POST', '/invites', { cookie, body: { role: 'admin' } })).json()) as { code: string }).code
+      const [kept, spent, open] = [await invite(admin.cookie), await invite(leaving.cookie), await invite(leaving.cookie)]
+      const guest = await signIn('guest of the leaving', spent)
+
+      expect(await remove(admin.cookie, leaving.id)).toBe(200)
+      expect(await (await send('GET', `/invites/${open}`)).json()).toEqual({ open: false })
+      expect((await signIn('leaves', open)).landed).toContain('/login?error=invite_required')
+      expect(await (await send('GET', `/invites/${kept}`)).json()).toEqual({ open: true })
+      expect(await sessionOf(guest.cookie)).not.toBeNull()
    })
 })

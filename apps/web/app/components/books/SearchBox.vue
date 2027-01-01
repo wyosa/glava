@@ -10,6 +10,9 @@ import { count, numberText } from '~/lib/format'
 import { t } from '~/lib/i18n'
 import { startingWith } from '~/lib/matching'
 
+// The list has opened or is about to show other rows. In the page of a phone it does not scroll by itself: the page does.
+const emit = defineEmits<{ list: [] }>()
+
 const BOOKS = 6
 const AUTHORS = 3
 // The row between the books and the authors that leads to the grid. The others go by the id of what they show.
@@ -70,6 +73,12 @@ watch([rows, query], () => {
    active.value = undefined
 })
 watch(query, () => list.value?.scrollTo(0, 0))
+// Not at every letter: Safari moves the page to the cursor right after it, and the last one wins.
+watch([showsList, settled], () => {
+   if (showsList.value) {
+      emit('list')
+   }
+})
 
 onClickOutside(form, () => {
    isOpen.value = false
@@ -143,7 +152,7 @@ async function clear(): Promise<void> {
          class="group absolute inset-x-0 top-0 overflow-hidden rounded-3xl transition-[background-color,box-shadow] duration-300 ease-in-out focus-within:bg-panel md:rounded-xl"
          :class="showsList ? 'z-40 bg-panel shadow-float' : 'bg-surface focus-within:shadow-field'"
       >
-         <div class="flex h-11 items-center gap-2 pr-1.5 pl-3 md:h-10">
+         <div class="flex h-11 items-center gap-3 pr-1.5 pl-3 md:h-10">
             <IconSearch
                class="size-5 shrink-0 text-muted transition-colors duration-300 ease-in-out group-focus-within:text-primary"
             />
@@ -230,7 +239,7 @@ async function clear(): Promise<void> {
                   </NuxtLink>
                </div>
             </div>
-            <p v-if="rows.length === 0 && !isPlaceholderData" class="py-2 pr-2 pl-8.5 text-muted">
+            <p v-if="rows.length === 0 && !isPlaceholderData" class="py-2 pr-2 pl-9.5 text-muted">
                {{ t('common.nothingFound') }}
             </p>
          </div>

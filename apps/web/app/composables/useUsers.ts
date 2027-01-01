@@ -34,7 +34,12 @@ export function useUsers() {
       mutation: async (id: string) => parseResponse(api.people[':id'].approval.$put({ param: { id } })),
       onSettled,
    })
+   const remove = useMutation({
+      mutation: async (id: string) => parseResponse(api.people[':id'].$delete({ param: { id } })),
+      // The open invites of a person go with them.
+      onSettled: async () => Promise.all([onSettled(), cache.invalidateQueries({ key: ['invites'] })]),
+   })
    const users = computed(() => data.value?.users)
    const total = computed(() => data.value?.total)
-   return { users, total, error, refetch, setRole, setBan, approve }
+   return { users, total, error, refetch, setRole, setBan, approve, remove }
 }

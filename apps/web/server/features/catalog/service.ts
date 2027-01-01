@@ -1,5 +1,5 @@
 import type { Holding } from '../../../shared/books'
-import type { CardPart, Cut } from './cards'
+import type { Card, CardPart, Cut } from './cards'
 import { and, eq, ne, sql } from 'drizzle-orm'
 import { wordsOf } from '../../../shared/books'
 import { found, refusal } from '../../core/errors'
@@ -19,7 +19,7 @@ import {
 } from './store'
 
 export { countHoldings, countPersonalCards, listPersonalCards } from './cards'
-export type { Cut } from './cards'
+export type { Card, Cut } from './cards'
 export { listGenres } from './store'
 
 interface Wish {
@@ -42,12 +42,14 @@ export function browseCards(userId: string, { search, genre, author, files }: Wi
    return words.length === 0 ? { books: [], total: 0, next: null } : findCards(userId, words, filter, cut)
 }
 
+export const findCard = (userId: string, id: string): Card | undefined => listCards(userId, eq(books.id, id)).books[0]
+
 // The page of a book shows one line of the other books of its author, and no screen has room for more than this.
 const LINE = 24
 
 export function readBook(userId: string, id: string) {
    const { book, series } = found(findBook(id))
-   const [card] = listCards(userId, eq(books.id, id)).books
+   const card = findCard(userId, id)
    const people = listBookAuthors(id)
    const author = people.find(({ role }) => role === 'author')
    const inSeries = series === null ? [] : listSeriesCards(userId, series.id).books

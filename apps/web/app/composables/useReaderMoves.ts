@@ -99,9 +99,9 @@ export function useReaderMoves(
    const { phrase, isLast } = useVoice(book, textId)
    const plays = computed(() => player.isPlaying && phrase.value !== undefined)
    const isVoiceShown = computed(() => {
-      const { letters } = place.value ?? {}
       const now = phrase.value
-      return now !== undefined && letters?.section === now.section && now.from < letters.to && now.to > letters.from
+      const shown = place.value?.letters.find(({ section }) => section === now?.section)
+      return now !== undefined && shown !== undefined && now.from < shown.to && now.to > shown.from
    })
    // Who has turned to another page looks there in peace, until the voice comes to that page or they go back to it.
    const isAway = ref(false)
@@ -126,9 +126,9 @@ export function useReaderMoves(
    })
 
    let isLooking = false
-   function keep({ cfi, fraction, letters }: Place): void {
+   function keep({ cfi, fraction, letters: [upper] }: Place): void {
       isLooking = false
-      save(cfi, fraction, letters && { section: letters.section, at: Math.min(1, letters.from) })
+      save(cfi, fraction, upper && { section: upper.section, at: Math.min(1, upper.from) })
    }
 
    function onRelocate(next: Place): void {

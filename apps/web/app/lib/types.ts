@@ -4,6 +4,7 @@ import type { api } from '~/lib/api'
 export type Book = InferResponseType<(typeof api.books)[':id']['$get']>
 export type Card = Book['more'][number]
 export type Person = InferResponseType<(typeof api.people)[':address']['$get']>
+export type PersonNow = NonNullable<InferResponseType<(typeof api.people)[':address']['now']['$get'], 200>['now']>
 export type PictureChange = NonNullable<InferRequestType<typeof api.people.me.$put>['json']['banner']>
 export type Suggestion = InferResponseType<(typeof api.editor.books)[':id']['suggest']['$post'], 200>
 export type EditorState = InferResponseType<(typeof api.editor.books)[':id']['chapters']['$get']>

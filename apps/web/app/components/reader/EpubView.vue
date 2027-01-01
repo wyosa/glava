@@ -1,16 +1,28 @@
 <script setup lang="ts">
-import type { Book, Paginator, Relocation, Target, TocItem, View } from 'foliate-js/view.js'
+import type { Book, FixedLayout, Paginator, Relocation, Renderer, Target, TocItem, View } from 'foliate-js/view.js'
 import type { TextPlace } from '#shared/links'
 import type { BookPages, Place, Spot } from '~/lib/bookPages'
 import type { ReadSection, Span } from '~/lib/bookSearch'
+import type { Strip } from '~/lib/bookStrip'
 import type { ReaderLook } from '~/lib/readerLook'
-import { useDebounceFn, useElementSize, useEventListener } from '@vueuse/core'
+import { promiseTimeout, useDebounceFn, useElementSize, useEventListener } from '@vueuse/core'
 import { makeBook } from 'foliate-js/view.js'
-import { chaptersOf, guessPages, measurePages, placeIn, sectionAt } from '~/lib/bookPages'
+import {
+   chaptersOf,
+   guessPages,
+   measurePages,
+   measureStrip,
+   screensOf,
+   sectionAt,
+   spotInPages,
+   spotInStrip,
+} from '~/lib/bookPages'
+import { makeStrip } from '~/lib/bookStrip'
 import { isNoteMark, letterAt, lettersOf, noteAt, rangeOf, readSections } from '~/lib/bookText'
+import { keepPlace, keepSide } from '~/lib/bookTurns'
 import { epubStyle, followAlign } from '~/lib/epubStyle'
-import { watchPull } from '~/lib/pull'
-import { pageLayout } from '~/lib/readerLook'
+import { pageLayout, scrolledLayout } from '~/lib/readerLook'
+import { wheelTurns } from '~/lib/wheelTurns'
 
 // start is where the book opens: at a page seen before, at a place the voice has reached, or at the beginning.
 const { file, start, look } = defineProps<{ file: File; start: string | TextPlace | null; look: ReaderLook }>()
@@ -24,6 +36,8 @@ const emit = defineEmits<{
    // A link inside the book leads to a note, which is short enough to read here, or to another place.
    note: [{ lines: string[]; href: string }]
    follow: [href: string]
+   // A key leads to an end of the book.
+   jump: [screen: number]
    fail: []
 }>()
 
@@ -32,34 +46,77 @@ const EDGE = 0.3
 const TAP_DISTANCE = 10
 const TAP_TIME = 400
 const CLICK_AFTER_TOUCH = 800
+// A finger that went this far to a side turns a page of pictures; the other pages follow the finger by themselves.
+const SWIPE_DISTANCE = 40
 const MEASURE_AFTER = 250
-// A little later than foliate itself looks where the scrolling has stopped, and how far it may miss, in pixels.
-const LOOK_AFTER = 350
-const MISS = 4
+const FRAME_WITHIN = 100
 
 const frame = useTemplateRef<HTMLElement>('frame')
 const { width, height } = useElementSize(frame)
+// Only a text that scrolls goes up to the edges of a phone, under its clock; pages stand between them.
+const { height: barHeight } = useElementSize(useTemplateRef('bar'))
+const isFixedLayout = ref(false)
+const isScrolled = computed(() => look.flow === 'scrolled' && !isFixedLayout.value)
+let book: Book | undefined
+// The view belongs to foliate. It cuts the book into pages with its own renderer, and a book that is scrolled is shown by
+// the strip in place of that one.
 let view: View | undefined
+let strip: Strip | undefined
+let paginator: Paginator | undefined
 // The pages are counted in a copy of the book: foliate throws the files of a section away when one of its renderers is
 // done with them, though another may be opening them.
 let ruler: { renderer: Paginator; book: Book } | undefined
 let pages: BookPages | undefined
 let reason = ''
+// Where the person has come to, to open the book there again when it is cut into pages or put together. A page may begin
+// earlier, and the place would slide back with every change.
+let here = start
+let isOpenedAnew = false
 
-function turn(isBack: boolean): void {
+type Step = (view: View) => Promise<void>
+// In a book that is read from the right to the left the next page is at the left.
+const left: Step = async (now) => now.goLeft()
+const right: Step = async (now) => now.goRight()
+const back: Step = async (now) => now.prev()
+const on: Step = async (now) => now.next()
+
+// foliate is deaf while a page is being turned, so the last step asked for meanwhile waits here.
+let turned: View | undefined
+let waiting: Step | undefined
+async function turn(step: Step): Promise<void> {
    emit('turn')
-   void (isBack ? view?.goLeft() : view?.goRight())
+   const now = view
+   if (now === undefined) {
+      return
+   }
+   if (turned === now) {
+      waiting = step
+      return
+   }
+   // A page of pictures that another one has overtaken never says that it is there.
+   turned = now.isFixedLayout ? undefined : now
+   await step(now).catch(console.error)
+   if (turned === now) {
+      const next = waiting
+      turned = waiting = undefined
+      if (next !== undefined) {
+         await turn(next)
+      }
+   }
 }
 
+const sizeNow = () => ({ width: width.value, height: height.value })
+
 function dress(renderer: Paginator): void {
-   const { columns, column, gap, margin } = pageLayout(look, { width: width.value, height: height.value })
+   const { columns, column, gap, margin } = pageLayout(look, sizeNow())
    renderer.setAttribute('margin', `${margin}px`)
    renderer.setAttribute('gap', `${gap}%`)
    renderer.setAttribute('max-column-count', String(columns))
-   renderer.setAttribute('flow', look.flow)
    renderer.setAttribute('max-inline-size', `${column}px`)
    renderer.setStyles(epubStyle(look))
 }
+
+const dressStrip = () => strip?.dress(scrolledLayout(look, sizeNow(), barHeight.value), epubStyle(look))
 
 // foliate lays the text out anew at every change of size, the very first one too, and fails while the file of the section
 // is still being read. Nothing is lost without that: a section is laid out as soon as it is there.
@@ -72,45 +129,55 @@ function skipUnread(renderer: Paginator): void {
    }
 }
 
+async function count(isStale: () => boolean): Promise<BookPages | undefined> {
+   if (strip !== undefined && book !== undefined) {
+      return measureStrip(strip, book, isStale)
+   }
+   if (ruler === undefined) {
+      return undefined
+   }
+   dress(ruler.renderer)
+   return measurePages(ruler.renderer, ruler.book, pageLayout(look, sizeNow()).columns, isStale)
+}
+
 // The count goes on aside while the book is open. A newer one waits until the older has given up.
 let counts = 0
 let counted: Promise<void> = Promise.resolve()
 function countPages(): void {
-   const count = ++counts
+   const turnOf = ++counts
+   const isStale = () => turnOf !== counts
    counted = counted.then(async () => {
-      if (view === undefined || ruler === undefined || count !== counts) {
-         return
-      }
-      dress(ruler.renderer)
-      const { columns } = pageLayout(look, { width: width.value, height: height.value })
-      const next = await measurePages(ruler.renderer, ruler.book, columns, () => count !== counts).catch(console.error)
+      const next = isStale() ? undefined : await count(isStale).catch(console.error)
       if (next) {
          pages = next
          emit('pages', next)
+         tellSpot()
       }
    })
 }
 const countLater = useDebounceFn(countPages, MEASURE_AFTER)
 
 function applyLook(): void {
-   if (view === undefined || pages === undefined || view.isFixedLayout) {
+   // A change between pages and scrolling opens the book anew.
+   if (view === undefined || pages === undefined || view.isFixedLayout || isScrolled.value !== (strip !== undefined)) {
       return
    }
    counts++
    pages = { ...pages, isExact: false }
    emit('pages', pages)
-   dress(view.renderer)
+   if (paginator !== undefined) {
+      dress(paginator)
+   }
+   dressStrip()
    void countLater()
 }
 
-// A chapter that fits the screen has nothing to scroll, so without this the book seems to stand still.
-const pull = watchPull(
-   () => (view?.renderer.scrolled === true ? placeIn(view.renderer) : undefined),
-   (isBack) => {
-      emit('turn')
-      void (isBack ? view?.prev() : view?.next())
-   },
-)
+// While the strip is being scrolled, the numbers go along.
+function tellSpot(): void {
+   if (strip !== undefined && pages !== undefined) {
+      emit('scroll', spotInStrip(strip, pages))
+   }
+}
 
 // foliate forgets a jump that another one overtakes, so whoever waits for it is let go here.
 let overtake = () => {}
@@ -127,41 +194,95 @@ async function travel(jump: Promise<unknown> | undefined): Promise<void> {
 // A tap at an edge turns the page, a tap in the middle shows or hides the panels.
 function tap(x: number): 'turned' | undefined {
    const part = x / window.innerWidth
-   if (look.flow === 'scrolled' || (part > EDGE && part < 1 - EDGE)) {
+   if (strip !== undefined || (part > EDGE && part < 1 - EDGE)) {
       emit('tap')
       return undefined
    }
-   turn(part < 0.5)
+   void turn(part < 0.5 ? left : right)
    return 'turned'
 }
 
-const keys: Record<string, boolean> = { ArrowLeft: true, PageUp: true, ArrowRight: false, PageDown: false }
-function onKey(event: KeyboardEvent): void {
-   const isBack = event.key === ' ' ? event.shiftKey : keys[event.key]
+const steps: Record<string, Step> = { ArrowLeft: left, PageUp: back, ArrowRight: right, PageDown: on }
+function isForBook(event: KeyboardEvent): boolean {
    // A slider, a button and a window have uses of their own for these keys.
    const owner = event.key === ' ' ? 'button, [role=dialog]' : '[role=dialog]'
    const isTaken = event.defaultPrevented || (event.target instanceof Element && event.target.closest(owner) !== null)
    // With these the browser goes to another page or another tab.
-   const isShortcut = event.altKey || event.ctrlKey || event.metaKey
-   if (isBack !== undefined && !isTaken && !isShortcut) {
-      turn(isBack)
+   return !isTaken && !event.altKey && !event.ctrlKey && !event.metaKey
+}
+
+function onKey(event: KeyboardEvent): void {
+   if (!isForBook(event)) {
+      return
+   }
+   const spaceStep = event.shiftKey ? back : on
+   const step = event.key === ' ' ? spaceStep : steps[event.key]
+   const isEnd = event.key === 'End'
+   if (step !== undefined) {
+      // The browser would scroll the strip once more by itself.
+      if (strip !== undefined) {
+         event.preventDefault()
+      }
+      void turn(step)
+   } else if (pages !== undefined && (isEnd || event.key === 'Home')) {
+      // The browser would take the strip there as if it was read up to that place, without a way back.
+      event.preventDefault()
+      emit('jump', isEnd ? screensOf(pages) - 1 : 0)
    }
 }
 
 // The click after a touch may land in the next section, when the touch has opened it.
 let touchedAt = -Infinity
+const isAfterTouch = () => performance.now() - touchedAt <= CLICK_AFTER_TOUCH
+
+interface Touched {
+   x: number
+   y: number
+   time: number
+}
+
+// Over an enlarged page the person looks around.
+const isZoomed = () => (window.visualViewport?.scale ?? 1) > 1
+
+const turnOf = wheelTurns()
+function onWheel(event: WheelEvent): void {
+   // With Ctrl the browser makes the page larger, and the strip scrolls by itself.
+   if (strip !== undefined || event.ctrlKey || isZoomed()) {
+      return
+   }
+   // Every frame counts the time from its own beginning.
+   const { timeOrigin } = (event.view ?? window).performance
+   const way = turnOf({ deltaX: event.deltaX, deltaY: event.deltaY, time: timeOrigin + event.timeStamp })
+   if (way !== undefined) {
+      void turn(way === 'on' ? on : back)
+   }
+}
+
+// A page of pictures does not follow the finger: foliate only shows it.
+function swipe(from: Touched, { screenX, screenY }: Touch): void {
+   const [dx, dy] = [screenX - from.x, screenY - from.y]
+   if (view?.isFixedLayout === true && !isZoomed() && Math.abs(dx) > SWIPE_DISTANCE && Math.abs(dx) > 2 * Math.abs(dy)) {
+      void turn(dx > 0 ? left : right)
+   }
+}
 
 // Every section is a document in a frame of its own, and its events do not reach the page.
 function onSection(doc: Document): void {
    const isText = ({ target }: Event) =>
       !(target instanceof doc.defaultView!.Element && target.closest('a')) && doc.getSelection()?.isCollapsed !== false
-   const fromFrame = (x: number) => (doc.defaultView?.frameElement?.getBoundingClientRect().left ?? 0) + x
+   // A page of pictures is shrunk to the screen, and its events count in its own pixels.
+   const fromFrame = (x: number) => {
+      const element = doc.defaultView?.frameElement
+      const box = element?.getBoundingClientRect()
+      return element && box ? box.left + (x * box.width) / element.clientWidth : x
+   }
 
    // An iPhone sends no click for a tap on plain text, so a touch is read by itself, and its click, if one comes, is not.
-   let touch: { x: number; y: number; time: number } | undefined
+   let touch: Touched | undefined
    doc.addEventListener('touchstart', ({ touches: [first], touches, timeStamp }) => {
-      touch = first && touches.length === 1 ? { x: first.screenX, y: first.screenY, time: timeStamp } : undefined
-      pull.touchStart(touches)
+      // A finger that stops a running text asks for nothing else.
+      const isAlone = touches.length === 1 && strip?.isMoving() !== true
+      touch = first && isAlone ? { x: first.screenX, y: first.screenY, time: timeStamp } : undefined
    })
    const onTouchEnd = (event: TouchEvent) => {
       const [last] = event.changedTouches
@@ -174,88 +295,87 @@ function onSection(doc: Document): void {
       // foliate puts the page straight after a touch and would take the turn back, so it does not hear of this one.
       if (isTap && isText(event) && tap(fromFrame(last.clientX)) === 'turned') {
          event.stopPropagation()
-      }
-      // A finger that selects words moves too.
-      if (doc.getSelection()?.isCollapsed !== false) {
-         pull.touchEnd(last)
+      } else if (!isTap && touch !== undefined && last !== undefined) {
+         swipe(touch, last)
       }
    }
    doc.defaultView?.addEventListener('touchend', onTouchEnd, { capture: true })
    doc.addEventListener('click', (event) => {
-      if (performance.now() - touchedAt > CLICK_AFTER_TOUCH && isText(event)) {
+      if (!isAfterTouch() && isText(event)) {
          tap(fromFrame(event.clientX))
       }
    })
-   doc.addEventListener('wheel', (event) => pull.wheel(event), { passive: true })
    doc.addEventListener('keydown', onKey)
-}
-
-let shown = -1
-let settledAt = 0
-// foliate takes the first scrolling after a jump for its own and says nothing about it. Half a pixel more makes it look,
-// at once: a smooth step would hold the page while the person scrolls on.
-const lookAgain = useDebounceFn(() => {
-   const renderer = view?.renderer
-   if (renderer?.scrolled === true && Math.abs(renderer.start - settledAt) > MISS) {
-      const isAnimated = renderer.hasAttribute('animated')
-      renderer.removeAttribute('animated')
-      void (renderer.start > 1 ? renderer.prev(0.5) : renderer.next(0.5))
-      renderer.toggleAttribute('animated', isAnimated)
-   }
-}, LOOK_AFTER)
-
-function onScroll(): void {
-   const renderer = view!.renderer
-   // Between two sections the numbers are of neither.
-   if (renderer.scrolled && renderer.getContents()[0]?.index === shown) {
-      emit('scroll', placeIn(renderer))
-      void lookAgain()
-   }
+   doc.addEventListener('wheel', onWheel, { passive: true })
 }
 
 // The word that was looked for stays marked in its section.
 let marked: Span | undefined
 function mark(span: Span | undefined): void {
    marked = span
-   const [content] = view?.renderer.getContents() ?? []
-   // Older browsers show the page without the mark.
-   const frameWindow = content?.doc?.defaultView
-   if (!content?.doc || !frameWindow?.CSS.highlights) {
-      return
-   }
-   frameWindow.CSS.highlights.delete('found')
-   if (span !== undefined && span.section === content.index) {
-      frameWindow.CSS.highlights.set('found', new frameWindow.Highlight(rangeOf(content.doc, span)))
+   for (const { doc, index } of view?.renderer.getContents() ?? []) {
+      // Older browsers show the page without the mark.
+      const frameWindow = doc?.defaultView
+      if (doc && frameWindow?.CSS.highlights) {
+         frameWindow.CSS.highlights.delete('found')
+         // A page of pictures has no number here.
+         if (span !== undefined && span.section === index) {
+            frameWindow.CSS.highlights.set('found', new frameWindow.Highlight(rangeOf(doc, span)))
+         }
+      }
    }
 }
 
 const placeTarget = (place: TextPlace): Target => ({ index: place.section, anchor: (doc) => letterAt(doc, place) })
 
-function onRelocate({ cfi: at, fraction, section, tocItem, range }: Relocation): void {
-   const place = view?.isFixedLayout ? { screen: 0, passed: 0, isStart: true, isEnd: true } : placeIn(view!.renderer)
-   settledAt = view!.renderer.start
-   shown = section.current
+function onRelocate({ cfi: at, fraction, section: { current: section }, tocItem, range }: Relocation): void {
+   const isPicture = view?.isFixedLayout === true
+   const isLayout = isOpenedAnew || reason === 'anchor'
+   if (!isLayout) {
+      here = at
+   }
    emit('relocate', {
-      ...place,
+      ...(paginator && !isPicture ? spotInPages(paginator, section) : { section, screen: 0, passed: 0 }),
       cfi: at,
       fraction,
       href: tocItem?.href ?? undefined,
-      section: section.current,
-      isLayout: reason === 'anchor',
-      letters: range && !view?.isFixedLayout ? lettersOf(section.current, range) : undefined,
+      isLayout,
+      letters: range && !isPicture ? [lettersOf(section, range)] : [],
    })
-   if (reason === 'scroll') {
+}
+
+const placeInStrip: Parameters<typeof makeStrip>[1]['onPlace'] = (seen, why) => {
+   const [upper] = seen
+   if (view === undefined || strip === undefined || pages === undefined || upper === undefined) {
+      return
+   }
+   const { index, share } = strip.ends().bottom
+   const [from = 0, to = 1] = view.getSectionFractions().slice(index, index + 2)
+   const cfi = view.getCFI(upper.index, upper.range)
+   const isLayout = isOpenedAnew || why === 'layout'
+   if (!isLayout) {
+      here = cfi
+   }
+   emit('relocate', {
+      ...spotInStrip(strip, pages),
+      cfi,
+      fraction: Math.min(1, from + (to - from) * share),
+      href: view.getProgressOf(upper.index, upper.range).tocItem?.href ?? undefined,
+      isLayout,
+      letters: seen.filter(({ range }) => !range.collapsed).map(({ index: section, range }) => lettersOf(section, range)),
+   })
+   if (why === 'scroll') {
       emit('turn')
    }
 }
 
 // findNote reads the note a link leads to, unless it leads to another place of the text.
 async function findNote(link: Element, href: string): Promise<string[] | undefined> {
-   const target = isNoteMark(link) ? view?.book.resolveHref(href) : undefined
+   const target = isNoteMark(link) ? book?.resolveHref(href) : undefined
    if (target === undefined || target === null || typeof target.anchor !== 'function') {
       return undefined
    }
-   const doc = await view?.book.sections[target.index]?.createDocument?.()
+   const doc = await book?.sections[target.index]?.createDocument?.()
    const element = doc && target.anchor(doc)
    // The document is of this page, not of the frame: no other window has made its elements.
    return element instanceof Element ? noteAt(element) : undefined
@@ -275,99 +395,209 @@ const languageOf = ({ language: { canonical = '', direction = '', isCJK } }: Vie
    dir: isCJK === true ? '' : direction,
 })
 
-async function open(host: HTMLElement): Promise<void> {
-   view = document.createElement('foliate-view') as View
-   view.classList.add('block', 'size-full')
-   view.addEventListener('load', (event) => {
-      onSection((event as CustomEvent<{ doc: Document }>).detail.doc)
+// A section with nothing in it has no page at all in foliate, and a turn there goes over two sections.
+function giveHeight({ body }: Document): void {
+   if (body.childElementCount === 0 && body.textContent.trim() === '') {
+      body.append(body.ownerDocument.createElement('br'))
+   }
+}
+
+// The view tells its sections their language, and without one no word is hyphenated: that makes other pages.
+function speak({ documentElement }: Document, { lang, dir }: ReturnType<typeof languageOf>): void {
+   documentElement.lang ||= lang
+   documentElement.dir ||= dir
+}
+
+// What the view does with the links of its own sections.
+function onStripLink(event: MouseEvent, index: number): void {
+   const link = (event.target as Element).closest('a[href]')
+   if (link === null || book === undefined) {
+      return
+   }
+   event.preventDefault()
+   const address = link.getAttribute('href') ?? ''
+   const href = book.sections[index]?.resolveHref?.(address) ?? address
+   if (book.isExternal?.(href) === true) {
+      window.open(address, '_blank')
+   } else {
+      void openLink(link, href)
+   }
+}
+
+function showStrip(host: HTMLElement, now: View, shown: Book): void {
+   const language = languageOf(now)
+   strip = makeStrip(shown, {
+      onFrame: (doc) => speak(doc, language),
+      onSection: (doc, index) => {
+         doc.addEventListener('click', (event) => onStripLink(event, index))
+         onSection(doc)
+         mark(marked)
+      },
+      onScroll: tellSpot,
+      onPlace: placeInStrip,
+   })
+   strip.element.addEventListener('click', ({ clientX }) => tap(clientX))
+   host.append(strip.element)
+   now.renderer.remove()
+   now.renderer = strip
+   dressStrip()
+}
+
+async function showPages(host: HTMLElement, now: View): Promise<void> {
+   paginator = now.renderer as Paginator
+   if (now.isFixedLayout) {
+      keepSide(now.renderer as FixedLayout, now.book)
+   } else {
+      skipUnread(paginator)
+      keepPlace(paginator, () => emit('turn'))
+   }
+   now.addEventListener('load', (event) => {
+      const { doc } = (event as CustomEvent<{ doc: Document }>).detail
+      giveHeight(doc)
+      onSection(doc)
       mark(marked)
    })
-   view.addEventListener('link', (event) => {
+   now.addEventListener('link', (event) => {
       event.preventDefault()
       const { a, href } = (event as CustomEvent<{ a: Element; href: string }>).detail
       void openLink(a, href)
    })
-   view.addEventListener('relocate', (event) => {
-      onRelocate((event as CustomEvent<Relocation>).detail)
-   })
-   view.addEventListener('click', (event) => {
-      tap(event.clientX)
-   })
-   // Over the text its own frame hears these; here they are for the space around it.
-   view.addEventListener('wheel', (event) => pull.wheel(event), { passive: true })
-   view.addEventListener('touchstart', ({ touches }) => pull.touchStart(touches), { passive: true })
-   view.addEventListener('touchend', ({ changedTouches }) => pull.touchEnd(changedTouches[0]))
-   host.append(view)
-   await view.open(file)
-   followAlign(view.book)
    // The view passes the place on without the reason, so this listener has to come first.
-   view.renderer.addEventListener(
+   paginator.addEventListener(
       'relocate',
       (event) => {
          reason = (event as CustomEvent<{ reason: string }>).detail.reason
       },
       { capture: true },
    )
-   view.renderer.addEventListener('scroll', onScroll)
-   pages = guessPages(view.book, view.isFixedLayout)
-   emit('pages', pages)
-   emit('toc', view.book.toc ?? [])
-   if (!view.isFixedLayout) {
-      view.renderer.toggleAttribute('animated', !matchMedia('(prefers-reduced-motion: reduce)').matches)
-      skipUnread(view.renderer)
-      dress(view.renderer)
-      ruler = { renderer: document.createElement('foliate-paginator') as Paginator, book: await makeBook(file) }
-      skipUnread(ruler.renderer)
-      followAlign(ruler.book)
-      ruler.renderer.classList.add('invisible', 'absolute', 'inset-0')
-      // The view tells its sections their language, and without one no word is hyphenated: that makes other pages.
-      const { lang, dir } = languageOf(view)
-      ruler.renderer.addEventListener('load', (event) => {
-         const { documentElement } = (event as CustomEvent<{ doc: Document }>).detail.doc
-         documentElement.lang ||= lang
-         documentElement.dir ||= dir
-      })
-      ruler.renderer.open(ruler.book)
-      host.append(ruler.renderer)
+   now.addEventListener('relocate', (event) => {
+      onRelocate((event as CustomEvent<Relocation>).detail)
+   })
+   now.addEventListener('click', (event) => {
+      if (!isAfterTouch()) {
+         tap(event.clientX)
+      }
+   })
+   // The space around the text is not in its frame.
+   now.addEventListener('wheel', onWheel, { passive: true })
+   host.append(now)
+   if (now.isFixedLayout) {
+      return
    }
-   if (start === null || typeof start === 'string') {
-      await view.init({ lastLocation: start, showTextStart: true })
+   paginator.toggleAttribute('animated', !matchMedia('(prefers-reduced-motion: reduce)').matches)
+   dress(paginator)
+   ruler = { renderer: document.createElement('foliate-paginator') as Paginator, book: await makeBook(file) }
+   skipUnread(ruler.renderer)
+   followAlign(ruler.book)
+   ruler.renderer.classList.add('invisible', 'absolute', 'inset-0')
+   const language = languageOf(now)
+   ruler.renderer.addEventListener('load', (event) => {
+      const { doc } = (event as CustomEvent<{ doc: Document }>).detail
+      giveHeight(doc)
+      speak(doc, language)
+   })
+   ruler.renderer.open(ruler.book)
+   host.append(ruler.renderer)
+}
+
+const hasShown = (renderer: Renderer | undefined) => renderer !== undefined && renderer.getContents().length > 0
+
+async function goToStart(now: View): Promise<void> {
+   await (here === null || typeof here === 'string'
+      ? now.init({ lastLocation: here, showTextStart: true })
+      : now.renderer.goTo(placeTarget(here)))
+}
+
+async function show(host: HTMLElement): Promise<void> {
+   book ??= await openBook()
+   const now = document.createElement('foliate-view') as View
+   now.classList.add('block', 'size-full')
+   await now.open(book)
+   view = now
+   isFixedLayout.value = now.isFixedLayout
+   pages = guessPages(book, now.isFixedLayout)
+   emit('pages', pages)
+   if (isScrolled.value) {
+      showStrip(host, now, book)
    } else {
-      await view.renderer.goTo(placeTarget(start))
+      await showPages(host, now)
+   }
+   await goToStart(now).catch(console.error)
+   // The place was in a section the file has lost, and without this the book would never open again.
+   if (strip === undefined && !hasShown(now.renderer)) {
+      await now.init({ showTextStart: true })
    }
    // The arrows of the keyboard scroll only what has the focus.
-   if (!view.isFixedLayout && document.activeElement === document.body) {
-      view.renderer.focusView()
+   if (!now.isFixedLayout && document.activeElement === document.body) {
+      now.renderer.focusView()
    }
    countPages()
 }
 
-onMounted(async () => {
-   try {
-      if (frame.value) {
-         await open(frame.value)
+async function openBook(): Promise<Book> {
+   const opened = await makeBook(file)
+   followAlign(opened)
+   // A section the file has lost cannot be turned over: foliate would show the end of the one before it instead. It goes
+   // around what the book keeps out of its text.
+   for (const section of opened.sections) {
+      if (section.size === 0) {
+         section.linear = 'no'
       }
-   } catch (error) {
-      console.error(error)
-      emit('fail')
    }
-})
-const hasShown = (renderer: Paginator | undefined) => renderer !== undefined && renderer.getContents().length > 0
-onBeforeUnmount(() => {
+   emit('toc', opened.toc ?? [])
+   return opened
+}
+
+function close(): void {
    counts++
-   // What has shown nothing yet has nothing to destroy and fails.
-   if (hasShown(view?.renderer)) {
+   // What foliate has shown nothing in yet has nothing to destroy and fails.
+   if (strip !== undefined || hasShown(paginator)) {
       view?.close()
    }
    if (hasShown(ruler?.renderer)) {
       ruler?.renderer.destroy()
    }
-   view = undefined
-})
+   view?.remove()
+   ruler?.renderer.remove()
+   view = strip = paginator = ruler = undefined
+}
+
+// foliate paints the page a frame after it was dressed, and fails when there is no page any more. A tab nobody looks at has
+// no frames to wait for.
+const nextFrame = async () =>
+   Promise.race([new Promise((resolve) => requestAnimationFrame(resolve)), promiseTimeout(FRAME_WITHIN)])
+
+// One opening at a time: the look may change while the book is still being opened.
+let opening: Promise<void> = Promise.resolve()
+function open(): void {
+   opening = opening.then(async () => {
+      const isShown = view !== undefined && isScrolled.value === (strip !== undefined)
+      if (frame.value === null || isShown) {
+         return
+      }
+      try {
+         isOpenedAnew = view !== undefined
+         if (isOpenedAnew) {
+            await nextFrame()
+         }
+         close()
+         await show(frame.value)
+      } catch (error) {
+         console.error(error)
+         emit('fail')
+      } finally {
+         isOpenedAnew = false
+      }
+   })
+}
+
+onMounted(open)
+watch(() => look.flow, open)
+onBeforeUnmount(close)
 
 // The brightness is a veil over the book, and nothing has to be laid out anew for it.
 const layout = computed(() => JSON.stringify({ ...look, brightness: 0 }))
-watch([layout, width, height], applyLook)
+watch([layout, width, height, barHeight], applyLook)
 useEventListener(window, 'keydown', onKey)
 
 let sections: Promise<ReadSection[]> | undefined
@@ -382,31 +612,28 @@ defineExpose({
    unmark: () => mark(undefined),
    // The whole text, for the search. It is read once, when somebody looks for something.
    read: async () => {
-      sections ??= view ? readSections(view.book, chaptersOf(view.book)) : Promise.resolve([])
+      sections ??= book ? readSections(book, chaptersOf(book)) : Promise.resolve([])
       return sections
    },
    goToScreen: async (screen: number) => {
       if (view === undefined || pages === undefined) {
          return
       }
-      const { renderer } = view
       const at = sectionAt(pages, screen)
-      const last = (pages.sections[at.section] ?? 1) - 1
-      await travel(
-         renderer.goTo({
-            index: at.section,
-            // The height of a chapter is known only when it is open.
-            anchor: () => (renderer.scrolled ? (at.screen * renderer.size) / renderer.viewSize : at.screen / Math.max(1, last)),
-         }),
-      )
+      const screens = pages.sections[at.section] ?? 1
+      // foliate counts from the first page to the last one, and the strip from the beginning to the end.
+      const share = at.screen / Math.max(1, strip === undefined ? screens - 1 : screens)
+      await travel(view.renderer.goTo({ index: at.section, anchor: share }))
    },
-   next: async () => view?.next(),
-   prev: async () => view?.prev(),
 })
 </script>
 
 <template>
-   <div class="bg-page">
+   <div
+      class="bg-page pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
+      :class="!isScrolled && 'pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'"
+   >
+      <div ref="bar" class="absolute h-[env(safe-area-inset-top)]" />
       <div ref="frame" class="relative size-full" />
    </div>
 </template>

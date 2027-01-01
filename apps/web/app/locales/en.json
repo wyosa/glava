@@ -58,7 +58,15 @@
       "megabytes": "{n} MB",
       "gigabytes": "{n} GB",
       "pages": "{n} pp.",
-      "beforeEra": "{year}\u00a0BC"
+      "beforeEra": "{date}\u00a0BC",
+      "century": "{n}\u00a0century",
+      "centuryShort": "{n}\u00a0c.",
+      "ordinals": {
+         "one": "{n}st",
+         "two": "{n}nd",
+         "few": "{n}rd",
+         "other": "{n}th"
+      }
    },
    "roles": {
       "admin": "Admin",
@@ -79,7 +87,8 @@
       "want": "Want to read",
       "wantShort": "Want",
       "reading": "Reading",
-      "done": "Finished"
+      "done": "Finished",
+      "dropped": "Dropped"
    },
    "languages": {
       "ru": "Russian",
@@ -124,6 +133,7 @@
          "reading": "Open a book and it will appear here",
          "want": "Tap the heart on a book and it will appear here",
          "done": "The books you finish will gather here",
+         "dropped": "The books you leave unfinished will gather here. Your place in them is kept",
          "saved": "You can save a book on its page in the app on your phone"
       }
    },
@@ -208,8 +218,6 @@
       "openNote": "Open in the text",
       "broken": "The file of the book did not open. It may be damaged",
       "noText": "This book has no text",
-      "earlier": "Back",
-      "later": "Next",
       "nextInSeries": "Next in the series: {title}",
       "toVoice": "Go to the audio",
       "goBack": "Go back",
@@ -294,7 +302,10 @@
       "yandex": "Yandex Browser"
    },
    "person": {
-      "want": "Wants to read"
+      "reads": "Reading",
+      "want": "Wants to read",
+      "listening": "Now listening to",
+      "reading": "Now reading"
    },
    "profile": {
       "banner": "Banner",
@@ -468,10 +479,12 @@
       "description": "Description",
       "age": "Age rating",
       "noLanguage": "Language not set",
-      "era": "Era",
-      "eras": {
-         "after": "AD",
-         "before": "BC"
+      "dateUnit": "Year or century",
+      "dateUnits": {
+         "year": "year",
+         "yearBefore": "year BC",
+         "century": "century",
+         "centuryBefore": "century BC"
       },
       "showEverybody": "Show everybody"
    },
@@ -545,7 +558,8 @@
       "noEmail": "No email",
       "ban": "Ban",
       "unban": "Unban",
-      "approve": "Approve"
+      "approve": "Approve",
+      "deleteText": "Shelves, ratings and places in books will be gone for good. Unlike a ban, this lets the person sign up again."
    },
    "registration": {
       "title": "Registration",

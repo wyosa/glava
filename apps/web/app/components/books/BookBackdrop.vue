@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useIntersectionObserver } from '@vueuse/core'
+import { useBarColor } from '~/composables/useBarColor'
 import { useTheme } from '~/composables/useTheme'
 import { topTone } from '~/lib/coverTone'
 import { NAVY } from '~/lib/theme'
@@ -7,21 +8,20 @@ import { NAVY } from '~/lib/theme'
 // The blurred cover behind the top of the page on a phone. It goes on above the page, for whoever pulls the page down.
 const { cover } = defineProps<{ cover: string | null }>()
 
-// An iPhone paints the bar with the clock in one flat colour and lets no page draw there. So the blur starts from a flat
-// colour of its own and the bar takes the same, and turns into the page again once its sheet comes up to it.
+// An iPhone lays a veil of one flat colour over what is under its clock. So the blur starts from a flat colour of its own and
+// the veil takes the same, and turns into the page again once its sheet comes up to it.
 const store = useTheme()
 const tone = ref(NAVY)
 const isUnderBar = ref(false)
-const barColor = computed(() => (isUnderBar.value ? tone.value : store.theme.page))
 useIntersectionObserver(
    useTemplateRef('backdrop'),
    ([entry]) => {
       isUnderBar.value = entry?.isIntersecting ?? false
    },
-   // The sheet covers the last 28 pixels of the blur.
-   { rootMargin: '-28px 0px -90% 0px' },
+   // The sheet covers the last 28 pixels of the blur, and by then it has come to the middle of the bar.
+   { rootMargin: '-58px 0px -90% 0px' },
 )
-useHead({ meta: [{ name: 'theme-color', content: () => barColor.value }] })
+useBarColor(() => (isUnderBar.value ? tone.value : store.theme.page))
 
 async function onLoad({ target }: Event): Promise<void> {
    tone.value = (await topTone(target as HTMLImageElement)) ?? NAVY
@@ -29,9 +29,7 @@ async function onLoad({ target }: Event): Promise<void> {
 </script>
 
 <template>
-   <!-- Above a pulled page Chrome shows only what is fixed, and Safari only what is not: hence this strip and the mirrored
-        copy. Since iOS 26 Safari also takes the colour of the bar from the strip and does not look at theme-color. -->
-   <div class="fixed inset-x-0 top-0 h-16 md:hidden" :style="{ backgroundColor: barColor }" />
+   <!-- Above a pulled page Safari shows what stands there, hence the mirrored copy, and Chrome only the colour of the bar. -->
    <div ref="backdrop" class="absolute inset-x-0 -top-full bottom-0 md:hidden">
       <!-- The mirrored half goes a pixel under the other, or a line shows between them where the height is not whole. -->
       <div

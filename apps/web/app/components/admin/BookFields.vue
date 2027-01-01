@@ -98,7 +98,7 @@ const language = computed({
          </div>
          <AppTextArea v-model="draft.description" :label="t('bookForm.description')" maxlength="20000" />
          <div class="grid grid-cols-1 items-end gap-x-3 gap-y-4 sm:grid-cols-2">
-            <YearField v-model="draft.year" :label="t('book.year')" />
+            <YearField v-model:year="draft.year" v-model:century="draft.century" :label="t('book.year')" />
             <AppField v-model="age" :label="t('bookForm.age')" type="number" inputmode="numeric" min="0" max="18" />
          </div>
          <div>

@@ -1,4 +1,4 @@
-import type { Book, Paginator, TocItem } from 'foliate-js/view.js'
+import type { Book, Paginator, Target, TocItem } from 'foliate-js/view.js'
 import type { LetterSpan } from '../../shared/links'
 import { t } from '~/lib/i18n'
 import { count, numberText } from './format'
@@ -30,17 +30,15 @@ export interface Place {
    screen: number
    // The same with the part of a screen scrolled since: the line of the progress moves together with the text.
    passed: number
-   isStart: boolean
-   isEnd: boolean
    // The page has moved by itself, after a turn of the phone or a change of the look.
    isLayout: boolean
-   // What part of the text is on the screen; a page of pictures has none.
-   letters?: LetterSpan
+   // What part of the text is on the screen, by sections; a page of pictures has none.
+   letters: LetterSpan[]
 }
 
 const BYTES_ON_SCREEN = 3000
-// The last line may stop this many pixels before the end.
-const NEAR = 2
+// A share of a screen that is lost in the division.
+const LOST = 0.01
 
 const isAside = (section: Book['sections'][number] | undefined) => section?.linear === 'no'
 
@@ -118,23 +116,29 @@ export function guessPages(book: Book, isFixed: boolean): BookPages {
    return { sections, chapters, columns: 1, isExact: isFixed }
 }
 
-export type Spot = Pick<Place, 'screen' | 'passed' | 'isStart' | 'isEnd'>
+export type Spot = Pick<Place, 'section' | 'screen' | 'passed'>
 
-export function placeIn(renderer: Paginator): Spot {
-   if (!renderer.scrolled) {
-      const screen = renderer.page - 1
-      return { screen, passed: screen, isStart: renderer.page <= 1, isEnd: renderer.page >= renderer.pages - 2 }
-   }
-   const isStart = renderer.start <= NEAR
-   const isEnd = renderer.viewSize - renderer.end <= NEAR
-   const passed = isEnd && !isStart ? screensIn(renderer) - 1 : renderer.start / renderer.size
-   return { screen: Math.round(passed), passed, isStart, isEnd }
+// What a book that is scrolled tells of its lengths, see bookStrip.ts.
+interface Strip {
+   ends: () => { top: { index: number; share: number } }
+   screensIn: (index: number) => number
+   measureAll: (marks: Target[], isStale: () => boolean) => Promise<number[] | undefined>
 }
 
 // foliate puts an empty page before a section and after it.
-function screensIn(renderer: Paginator): number {
-   const screens = renderer.scrolled ? Math.ceil((renderer.viewSize - NEAR) / renderer.size) : renderer.pages - 2
-   return Math.max(1, screens)
+const screenIn = (renderer: Paginator) => renderer.page - 1
+const screensIn = (renderer: Paginator) => Math.max(1, renderer.pages - 2)
+
+export function spotInPages(renderer: Paginator, section: number): Spot {
+   const screen = screenIn(renderer)
+   return { section, screen, passed: screen }
+}
+
+export function spotInStrip(strip: Strip, { sections }: Pick<BookPages, 'sections'>): Spot {
+   const { index, share } = strip.ends().top
+   const screens = Math.max(1, sections[index] ?? 1)
+   const passed = share * screens
+   return { section: index, screen: Math.min(screens - 1, Math.floor(passed + LOST)), passed }
 }
 
 // measurePages lays every section out in a renderer nobody sees and counts its screens: a novel takes half a second.
@@ -147,6 +151,7 @@ export async function measurePages(
 ): Promise<BookPages | undefined> {
    const lines = chaptersOf(book)
    const pages: BookPages = { sections: [], chapters: [], columns, isExact: true }
+   let isVertical = false
    for (const [index, section] of book.sections.entries()) {
       if (isAside(section)) {
          pages.sections.push(0)
@@ -157,16 +162,36 @@ export async function measurePages(
       if (isStale()) {
          return undefined
       }
+      isVertical ||= ruler.sideProp === 'height'
       const before = sum(pages.sections)
       // A section the file has lost shows nothing, and the ruler still holds the one before it.
       const screens = ruler.getContents()[0]?.index === index ? screensIn(ruler) : 1
       pages.sections.push(screens)
       for (const { title, depth, target } of lines.filter((line) => line.target.index === index)) {
          await ruler.goTo(target)
-         const { screen } = placeIn(ruler)
-         pages.chapters.push({ title, depth, start: before + Math.max(0, Math.min(screen, screens - 1)) })
+         pages.chapters.push({ title, depth, start: before + Math.max(0, Math.min(screenIn(ruler), screens - 1)) })
       }
    }
    pages.chapters.sort((a, b) => a.start - b.start)
-   return pages
+   // Lines that go from the top to the bottom fill the whole screen, and there are never two pages side by side.
+   return isVertical ? { ...pages, columns: 1 } : pages
+}
+
+// measureStrip does the same for a book that is scrolled, where the screens are only a measure of its length.
+export async function measureStrip(strip: Strip, book: Book, isStale: () => boolean): Promise<BookPages | undefined> {
+   const lines = chaptersOf(book)
+   const shares = await strip.measureAll(
+      lines.map(({ target }) => target),
+      isStale,
+   )
+   if (shares === undefined) {
+      return undefined
+   }
+   const sections = book.sections.map((section, index) => (isAside(section) ? 0 : strip.screensIn(index)))
+   const chapters = lines.map(({ title, depth, target }, i) => {
+      const screens = sections[target.index] ?? 0
+      const screen = Math.min(screens - 1, Math.floor((shares[i] ?? 0) * screens + LOST))
+      return { title, depth, start: sum(sections.slice(0, target.index)) + Math.max(0, screen) }
+   })
+   return { sections, chapters: chapters.sort((a, b) => a.start - b.start), columns: 1, isExact: true }
 }

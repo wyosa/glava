@@ -12,6 +12,7 @@ interface BookInput {
    cover: string | null
    age: number | null
    year: number | null
+   century?: number | null | undefined
    language: Language | null
    series: string | null
    seriesNumber?: number | null
@@ -122,7 +123,11 @@ const idByName = (tx: Transaction, table: NameTable, name: string): string =>
 export function saveBook(id: string, input: BookInput): void {
    db.transaction((tx) => {
       const { series: seriesName, authors: people, genres: genreNames, ...fields } = input
-      const values = { ...fields, seriesId: seriesName === null ? null : idByName(tx, series, seriesName) }
+      const values = {
+         ...fields,
+         century: fields.year === null ? fields.century : null,
+         seriesId: seriesName === null ? null : idByName(tx, series, seriesName),
+      }
       tx.insert(books)
          .values({ id, ...values })
          .onConflictDoUpdate({ target: books.id, set: values })

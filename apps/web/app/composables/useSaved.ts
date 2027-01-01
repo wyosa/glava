@@ -40,13 +40,14 @@ const LISTS = [
 const bookAddress = (id: string) => `/api/books/${id}`
 const linksAddress = (id: string, textId: string) => `/api/my/books/${id}/links/${textId}`
 
-const cardOf = ({ id, title, cover, coverRatio, authors, year, files }: Book): SavedCard => ({
+const cardOf = ({ id, title, cover, coverRatio, authors, year, century, files }: Book): SavedCard => ({
    id,
    title,
    cover,
    coverRatio,
    authors: authorNames(authors),
    year,
+   century,
    hasText: files.some(({ type }) => type === 'epub'),
    hasAudio: files.some(({ type }) => type === 'audio'),
 })

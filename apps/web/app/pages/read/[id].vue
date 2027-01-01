@@ -3,7 +3,7 @@ import type { TocItem } from 'foliate-js/view.js'
 import type { TextPlace } from '#shared/links'
 import type { Spot } from '~/lib/bookPages'
 import type { Found, ReadSection, Span } from '~/lib/bookSearch'
-import { IconArrowBackUp, IconArrowDown, IconArrowRight, IconArrowUp, IconHeadphones, IconX } from '@tabler/icons-vue'
+import { IconArrowBackUp, IconArrowRight, IconHeadphones, IconX } from '@tabler/icons-vue'
 import { useWindowSize } from '@vueuse/core'
 import BookSearch from '~/components/reader/BookSearch.vue'
 import EpubView from '~/components/reader/EpubView.vue'
@@ -17,6 +17,7 @@ import AppButton from '~/components/ui/AppButton.vue'
 import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import AppSheet from '~/components/ui/AppSheet.vue'
+import { useBarColor } from '~/composables/useBarColor'
 import { useBook, useBookMarks } from '~/composables/useBooks'
 import { usePlayer } from '~/composables/usePlayer'
 import { useEpub, useReaderLook, useTextPosition } from '~/composables/useReader'
@@ -67,8 +68,6 @@ const view = useTemplateRef<{
    unmark: () => void
    read: () => Promise<ReadSection[]>
    goToScreen: (screen: number) => Promise<void>
-   next: () => Promise<void>
-   prev: () => Promise<void>
 }>('view')
 const { start, save } = useTextPosition(id, textId, async (cfi) => view.value?.goTo(cfi))
 const { pages, place, screen, returns, isAway, ...moves } = useReaderMoves(() => view.value, { book, textId }, save)
@@ -82,23 +81,19 @@ const lookOpen = ref(false)
 const isBroken = ref(false)
 
 const isScrolled = computed(() => look.value.flow === 'scrolled')
-const hasEarlier = computed(() => isScrolled.value && place.value?.isStart && screen.value > 0)
-const hasLater = computed(
-   () => isScrolled.value && place.value?.isEnd && pages.value && screen.value < screensOf(pages.value) - 1,
-)
 
 // The reader colours the whole document: its sheets open outside of the page.
 useHead({
    title: () => book.value && bookTitle(book.value),
    htmlAttrs: { 'data-theme': () => look.value.theme },
-   meta: [{ name: 'theme-color', content: () => barColor(look.value) }],
 })
+useBarColor(() => barColor(look.value))
 
 const note = shallowRef<{ lines: string[]; href: string }>()
 const noteOpen = ref(false)
 const searchOpen = ref(false)
 const query = ref('')
-const read = computed(() => (place.value?.letters ? async () => view.value?.read() ?? [] : undefined))
+const read = computed(() => (place.value?.letters[0] ? async () => view.value?.read() ?? [] : undefined))
 
 function showNote(found: { lines: string[]; href: string }): void {
    note.value = found
@@ -157,7 +152,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-   <main class="fixed inset-0 overflow-hidden bg-page text-page-ink">
+   <!-- Safari takes what is fixed at the top for a header and paints the bar with the clock flat. Under zero it does not. -->
+   <main class="fixed inset-0 -z-1 overflow-hidden bg-page text-page-ink">
       <EpubView
          v-if="book && file && start !== undefined && !isBroken"
          :key="textId"
@@ -165,7 +161,7 @@ onBeforeUnmount(() => {
          :file="file"
          :start="start"
          :look="look"
-         class="absolute inset-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+         class="absolute inset-0"
          @toc="toc = $event"
          @pages="pages = $event"
          @relocate="moves.onRelocate"
@@ -174,6 +170,7 @@ onBeforeUnmount(() => {
          @turn="onTurn"
          @note="showNote"
          @follow="follow"
+         @jump="moves.goToScreen"
          @fail="isBroken = true"
       />
       <p v-else-if="isBroken" class="grid h-full place-items-center px-8 text-center">
@@ -186,14 +183,14 @@ onBeforeUnmount(() => {
          v-if="pages && place && !isScrolled"
          :pages="pages"
          :screen="screen"
-         class="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] h-5 px-6"
+         class="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] h-5 pr-[calc(env(safe-area-inset-right)+1.5rem)] pl-[calc(env(safe-area-inset-left)+1.5rem)]"
       />
 
       <Transition
          enter-active-class="transition duration-200"
          leave-active-class="transition duration-200"
-         enter-from-class="-translate-y-full"
-         leave-to-class="-translate-y-full"
+         enter-from-class="-translate-y-[calc(100%+max(0.5rem,env(safe-area-inset-top)))]"
+         leave-to-class="-translate-y-[calc(100%+max(0.5rem,env(safe-area-inset-top)))]"
       >
          <ReaderHeader
             v-show="panelsShown"
@@ -203,7 +200,7 @@ onBeforeUnmount(() => {
             :book="book"
             :toc="toc"
             :chapter="place?.href"
-            class="absolute inset-x-0 top-0"
+            class="absolute inset-x-5 top-[max(0.5rem,env(safe-area-inset-top))] md:inset-x-0 md:top-0"
             @back="navigateTo({ name: 'books-id', params: { id } }, { replace: true })"
             @open="openChapter"
             @search="searchOpen = true"
@@ -211,15 +208,9 @@ onBeforeUnmount(() => {
             @listen="moves.settle()"
          />
       </Transition>
-      <ReaderPill
-         v-if="hasEarlier"
-         class="absolute top-[calc(env(safe-area-inset-top)+4.25rem)] left-1/2 -translate-x-1/2"
-         @click="view?.prev()"
-      >
-         <IconArrowUp />{{ t('reader.earlier') }}
-      </ReaderPill>
 
-      <div class="absolute inset-x-0 bottom-0">
+      <!-- The text takes the touches around a panel that hangs over it. -->
+      <div class="pointer-events-none absolute inset-x-0 bottom-0">
          <!-- With the panels away it lies in the margin under the text. -->
          <div
             class="pointer-events-none absolute inset-x-0 flex flex-col items-center gap-2 *:pointer-events-auto"
@@ -230,8 +221,7 @@ onBeforeUnmount(() => {
             "
          >
             <AppRefusal :text="player.error" class="mx-4 shadow-float" />
-            <ReaderPill v-if="hasLater" @click="view?.next()">{{ t('reader.later') }}<IconArrowDown /></ReaderPill>
-            <ReaderPill v-else-if="next" @click="navigateTo({ name: 'books-id', params: { id: next.id } })">
+            <ReaderPill v-if="next" @click="navigateTo({ name: 'books-id', params: { id: next.id } })">
                <span class="truncate">{{ t('reader.nextInSeries', { title: next.title }) }}</span><IconArrowRight />
             </ReaderPill>
             <ReaderPill v-if="isAway" @click="moves.goToVoice()"><IconHeadphones />{{ t('reader.toVoice') }}</ReaderPill>
@@ -253,8 +243,8 @@ onBeforeUnmount(() => {
          <Transition
             enter-active-class="transition duration-200"
             leave-active-class="transition duration-200"
-            enter-from-class="translate-y-full"
-            leave-to-class="translate-y-full"
+            enter-from-class="translate-y-[calc(100%+max(0.5rem,env(safe-area-inset-bottom)))]"
+            leave-to-class="translate-y-[calc(100%+max(0.5rem,env(safe-area-inset-bottom)))]"
          >
             <ReaderFooter
                v-if="book && pages && place"
@@ -264,6 +254,7 @@ onBeforeUnmount(() => {
                :screen="screen"
                :passed="passed"
                :jump="moves.goToScreen"
+               class="pointer-events-auto"
                @toc="tocOpen = true"
                @look="lookOpen = true"
                @listen="moves.settle()"
@@ -289,13 +280,14 @@ onBeforeUnmount(() => {
       </AppSheet>
       <!-- A page cannot turn the screen down, so it lays a shade over everything, the sheets too. -->
       <Teleport to="body">
+         <!-- Higher than the screen and with its black inside, or Safari would paint the bar with the clock in this black. -->
          <div
             v-if="look.brightness < 100"
-            class="pointer-events-none fixed inset-0 z-100 bg-black"
+            class="pointer-events-none fixed inset-x-0 -inset-y-1/10 z-100"
             :style="{ opacity: 1 - look.brightness / 100 }"
-         />
-         <!-- After the shade, or the bar would take its black. -->
-         <div class="bar-strip z-100" :style="{ backgroundColor: barColor(look) }" />
+         >
+            <div class="size-full bg-black" />
+         </div>
       </Teleport>
    </main>
 </template>

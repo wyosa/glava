@@ -31,6 +31,7 @@ function selectCards(userId: string) {
             coverRatio: sql<number | null>`${books.cover}`.mapWith(ratioOf),
             authors: authorNames,
             year: books.year,
+            century: books.century,
             series: series.name,
             seriesNumber: books.seriesNumber,
             // Of the text the person has chosen for good, of the last one they have opened, or of the first.
@@ -88,11 +89,14 @@ export function listCards(userId: string, filter?: SQL, cut?: Cut): CardPart {
    return readPart(selectCards(userId).where(filter).orderBy(desc(books.createdAt), desc(books.id)), cut)
 }
 
+// A book without a year stands in the middle of its century.
+const cameOut = sql`coalesce(${books.year}, ${books.century} * 100 - sign(${books.century}) * 50)`
+
 // Books nobody has numbered stand at the end, in the order they came out.
 export function listSeriesCards(userId: string, seriesId: string, cut?: Cut): CardPart {
    const cards = selectCards(userId)
       .where(eq(books.seriesId, seriesId))
-      .orderBy(sql`${books.seriesNumber} is null`, asc(books.seriesNumber), asc(books.year), asc(books.title), asc(books.id))
+      .orderBy(sql`${books.seriesNumber} is null`, asc(books.seriesNumber), asc(cameOut), asc(books.title), asc(books.id))
    return readPart(cards, cut)
 }
 
@@ -111,7 +115,7 @@ export function countPersonalCards(userId: string): Record<Status, number> {
       .groupBy(progress.status)
       .all()
    const of = (status: Status) => rows.find((row) => row.status === status)?.books ?? 0
-   return { want: of('want'), reading: of('reading'), done: of('done') }
+   return { want: of('want'), reading: of('reading'), done: of('done'), dropped: of('dropped') }
 }
 
 // The books of one series stand together and by their numbers, at the place of the one that fits best.

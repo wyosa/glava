@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useScreenSafeArea } from '@vueuse/core'
 import { cn } from '~/lib/cn'
 
 // A small window at a button: the default slot is the button, the content slot is what opens.
@@ -12,6 +13,16 @@ const props = defineProps<{
    class?: string
 }>()
 const open = defineModel<boolean>('open')
+
+// On a phone that lies the camera looks out of a side of the screen.
+const EDGE = 12
+const { left, right } = useScreenSafeArea()
+const edges = computed(() => ({
+   top: EDGE,
+   bottom: EDGE,
+   left: EDGE + (Number.parseFloat(left.value) || 0),
+   right: EDGE + (Number.parseFloat(right.value) || 0),
+}))
 </script>
 
 <template>
@@ -22,7 +33,7 @@ const open = defineModel<boolean>('open')
             :aria-label="label"
             :side="side ?? 'bottom'"
             :side-offset="2"
-            :collision-padding="12"
+            :collision-padding="edges"
             :arrow-padding="24"
             :class="
                cn(

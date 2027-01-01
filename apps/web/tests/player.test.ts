@@ -2,7 +2,7 @@ import type { Command, Message, Playback } from '../shared/player'
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { db } from '../server/core/db'
-import { books, files } from '../server/core/schema'
+import { books, files, textPlaces } from '../server/core/schema'
 import { register, send } from './client'
 
 const HOUR = 3_600_000
@@ -261,5 +261,66 @@ describe('the line', () => {
       ] as const) {
          expect((await send(method, `/my/player${path}`)).status).toBe(401)
       }
+   })
+})
+
+describe('the public page', () => {
+   let reader: Person
+   const nowOf = async (path = reader.id) => {
+      const response = await send('GET', `/people/${path}/now`)
+      return ((await response.json()) as { now: { doing: string; book: Record<string, unknown> } | null }).now
+   }
+   const turn = async (book: string) =>
+      send('PUT', `/my/books/${book}/text`, { cookie: reader.cookie, body: { cfi: 'epubcfi(/6/2)', percent: 0.2 } })
+
+   beforeAll(async () => {
+      reader = await register('open reader', 'user')
+      const file = { id: 'essay-text', bookId: 'essay', type: 'epub' as const, path: 'essay', name: 'essay', size: 1 }
+      db.insert(books).values({ id: 'essay', title: 'essay' }).run()
+      db.insert(files).values(file).run()
+   })
+
+   test('tells what the person listens to while it sounds, and nothing more', async () => {
+      const phone = await device('phone', reader)
+      expect(await nowOf()).toBeNull()
+      await phone.say({ claims: true, ms: 60_000 })
+      expect(await nowOf()).toEqual({
+         doing: 'listening',
+         book: { id: 'war', title: 'war', cover: null, coverRatio: null, authors: '', year: null, century: null },
+      })
+      await phone.say({ ms: 61_000, isPlaying: false })
+      expect(await nowOf()).toBeNull()
+   })
+
+   test('tells what the person reads while the app is open and the last page is not old', async () => {
+      const phone = await device('phone', reader)
+      await turn('essay')
+      expect(await nowOf()).toMatchObject({ doing: 'reading', book: { id: 'essay' } })
+
+      // The sound is heard over an open page.
+      await phone.say({ claims: true, ms: 1000 })
+      expect((await nowOf())?.doing).toBe('listening')
+      await phone.say({ ms: 2000, isPlaying: false })
+      expect((await nowOf())?.doing).toBe('reading')
+
+      const old = new Date(Date.now() - HOUR)
+      db.update(textPlaces).set({ updatedAt: old }).where(eq(textPlaces.userId, reader.id)).run()
+      expect(await nowOf()).toBeNull()
+
+      await turn('essay')
+      const laptop = await device('laptop', reader)
+      phone.stop()
+      await until(() => laptop.last('devices')?.devices.length === 1)
+      expect((await nowOf())?.doing).toBe('reading')
+      laptop.stop()
+      for (let i = 0; i < 100 && (await nowOf()) !== null; i++) {
+         await Bun.sleep(10)
+      }
+      expect(await nowOf()).toBeNull()
+   })
+
+   test('has nothing to tell of who is not there', async () => {
+      expect(await nowOf(stranger.id)).toBeNull()
+      expect((await send('GET', '/people/nobody/now')).status).toBe(404)
    })
 })
