@@ -68,15 +68,13 @@
       "@esbuild-kit/core-utils": {
          "esbuild": "^0.25.12"
       },
+      "glob": "^15.0.21",
       "micromark-extension-math": {
          "katex": "^0.18.2"
       },
       "readdir-glob": {
          "minimatch": "^11.0.30"
       },
-      "tar": "^8.0.2",
-      "workbox-build": {
-         "glob": "^14.0.9"
-      }
+      "tar": "^8.0.2"
    }
 }

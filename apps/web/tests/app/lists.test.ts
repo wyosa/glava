@@ -8,6 +8,13 @@ const COUNT = 130
 let editor = ''
 let genre = ''
 
+// The time the first part takes depends on what else the machine does.
+async function arrived({ books }: ReturnType<typeof useBookList>): Promise<void> {
+   while (books.value === undefined) {
+      await Bun.sleep(5)
+   }
+}
+
 const add = async (title: string) => addBook(editor, { title, authors: written('Автор Полки'), genres: ['Длинная полка'] })
 
 beforeAll(async () => {
@@ -23,7 +30,7 @@ beforeAll(async () => {
 test('a list grows by parts, shows no book twice and comes back whole after a change', async () => {
    const { value, unmount } = mount(() => ({ list: useBookList({ genre }), refresh: useRefreshBooks() }))
    const { list, refresh } = value
-   await Bun.sleep(50)
+   await arrived(list)
    expect([list.books.value?.length, list.total.value, list.rest.value.hasMore]).toEqual([60, COUNT, true])
 
    // The new one moves the others down, so the part that knows of it brings the whole list anew.
@@ -45,7 +52,7 @@ test('a deleted book hides none of the others', async () => {
    await add('Лишняя')
    // With words of its own the list is not the one from the test before.
    const { value: list, unmount } = mount(() => useBookList({ genre, search: 'полки' }))
-   await Bun.sleep(50)
+   await arrived(list)
    expect([list.books.value?.length, list.total.value]).toEqual([60, COUNT + 1])
    await send('DELETE', `/books/${list.books.value?.[0]?.id}`, { cookie: editor })
    await list.loadMore()
@@ -56,7 +63,7 @@ test('a deleted book hides none of the others', async () => {
 
 test('a part that did not come leaves the list as it is and comes with the next try', async () => {
    const { value: list, unmount } = mount(() => useBookList({ genre, search: 'автор' }))
-   await Bun.sleep(50)
+   await arrived(list)
    network.isOn = false
    await list.loadMore()
    expect([list.books.value?.length, list.rest.value.hasMore, list.rest.value.error !== null]).toEqual([60, true, true])
