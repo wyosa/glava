@@ -36,7 +36,8 @@ async function addText(id: string, cookie: string): Promise<string> {
       'book.opf': bytes(`<package><manifest>${items.join('')}</manifest><spine>${spine.join('')}</spine></package>`),
       ...Object.fromEntries(chapters.map((text, i) => [`c${i}.xhtml`, bytes(`<html><body><p>${text}</p></body></html>`)])),
    })
-   const book = await addBook(cookie, { title: 'Триумфальная арка', authors: writtenBy('Ремарк') })
+   // All tests share one database, and books.test.ts expects to find a single book by Remarque.
+   const book = await addBook(cookie, { title: 'Триумфальная арка', authors: writtenBy('Автор арки') })
    const folder = join(process.env.DATA_DIR ?? '', 'books')
    mkdirSync(folder, { recursive: true })
    writeFileSync(join(folder, `${id}.epub`), epub)
@@ -120,7 +121,7 @@ test('a question is answered word by word from what has been read', async () => 
    ])
    const [rules, text, last] = asked
    expect(rules).toContain('Write in Russian')
-   expect(text).toContain('"Триумфальная арка", Ремарк')
+   expect(text).toContain('"Триумфальная арка", Автор арки')
    expect(text).toContain('Морозов играл')
    expect(text).not.toContain('Хааке')
    expect(last).toBe('Кто такой Морозов?')
