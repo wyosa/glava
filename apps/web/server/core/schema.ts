@@ -1,5 +1,6 @@
 import type { PictureEdit } from '../../shared/pictures'
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { RECAP_LENGTHS } from '../../shared/answers'
 import { AUTHOR_ROLES, FILE_TYPES, STATUSES } from '../../shared/books'
 import { LANGUAGE_CODES } from '../../shared/languages'
 import { LOCALES } from '../../shared/locales'
@@ -257,6 +258,22 @@ export const textPlaces = sqliteTable(
       updatedAt: moment().notNull(),
    },
    (table) => [primaryKey({ columns: [table.userId, table.fileId] }), index('text_places_file').on(table.fileId)],
+)
+
+// What has happened in a text before a place, told by the model. Nothing of a person is in it: everybody who comes to the
+// same chapter reads the same one.
+export const recaps = sqliteTable(
+   'recaps',
+   {
+      fileId: fileId(),
+      section: integer().notNull(),
+      at: real().notNull(),
+      length: text({ enum: RECAP_LENGTHS }).notNull(),
+      locale: text({ enum: LOCALES }).notNull(),
+      text: text().notNull(),
+      createdAt: createdAt(),
+   },
+   (table) => [primaryKey({ columns: [table.fileId, table.section, table.at, table.length, table.locale] })],
 )
 
 // The book in the player of the person, the same on every device. The place in it is in progress.

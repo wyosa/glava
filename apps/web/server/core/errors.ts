@@ -15,7 +15,7 @@ class Refusal extends HTTPException {
 export const refusal = (status: ContentfulStatusCode, code: Reason['code'], values?: Reason['values']): HTTPException =>
    new Refusal(status, { code, ...(values && { values }) })
 
-const reasonOf = (error: unknown): Reason => (error instanceof Refusal ? error.reason : { code: 'broken' })
+export const reasonOf = (error: unknown): Reason => (error instanceof Refusal ? error.reason : { code: 'broken' })
 
 export function writeError(error: Error, c: Context): Response {
    if (error instanceof Refusal) {

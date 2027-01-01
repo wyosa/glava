@@ -3,8 +3,11 @@ import type { TocItem } from 'foliate-js/view.js'
 import type { TextPlace } from '#shared/links'
 import type { Spot } from '~/lib/bookPages'
 import type { Found, ReadSection, Span } from '~/lib/bookSearch'
+import type { Box } from '~/lib/bookSelection'
 import { IconArrowBackUp, IconArrowRight, IconHeadphones, IconX } from '@tabler/icons-vue'
-import { useWindowSize } from '@vueuse/core'
+import { useElementSize, useWindowSize } from '@vueuse/core'
+import BookHelper from '~/components/helper/BookHelper.vue'
+import PickedWindow from '~/components/helper/PickedWindow.vue'
 import BookSearch from '~/components/reader/BookSearch.vue'
 import EpubView from '~/components/reader/EpubView.vue'
 import LookForm from '~/components/reader/LookForm.vue'
@@ -18,7 +21,9 @@ import AppLoading from '~/components/ui/AppLoading.vue'
 import AppRefusal from '~/components/ui/AppRefusal.vue'
 import AppSheet from '~/components/ui/AppSheet.vue'
 import { useBarColor } from '~/composables/useBarColor'
+import { useBookHelper } from '~/composables/useBookHelper'
 import { useBook, useBookMarks } from '~/composables/useBooks'
+import { usePicked } from '~/composables/usePicked'
 import { usePlayer } from '~/composables/usePlayer'
 import { useEpub, useReaderLook, useTextPosition } from '~/composables/useReader'
 import { useReaderMoves } from '~/composables/useReaderMoves'
@@ -68,6 +73,9 @@ const view = useTemplateRef<{
    unmark: () => void
    read: () => Promise<ReadSection[]>
    goToScreen: (screen: number) => Promise<void>
+   boxOf: (span: Span) => Box | undefined
+   markAsked: (span: Span | undefined) => void
+   dropSelection: () => void
 }>('view')
 const { start, save } = useTextPosition(id, textId, async (cfi) => view.value?.goTo(cfi))
 const { pages, place, screen, returns, isAway, ...moves } = useReaderMoves(() => view.value, { book, textId }, save)
@@ -94,6 +102,21 @@ const noteOpen = ref(false)
 const searchOpen = ref(false)
 const query = ref('')
 const read = computed(() => (place.value?.letters[0] ? async () => view.value?.read() ?? [] : undefined))
+
+// As far as the person has read: to the end of what is on the screen. A picture has no words, and everything before it is read.
+const seen = computed<TextPlace | undefined>(() => {
+   const lower = place.value?.letters.at(-1)
+   return lower ? { section: lower.section, at: Math.min(1, lower.to) } : place.value && { section: place.value.section, at: 0 }
+})
+const helper = useBookHelper(id, textId, () => seen.value)
+const helperOpen = ref(false)
+const words = usePicked(() => view.value, helper)
+watch(place, () => {
+   words.follow()
+})
+const { height: headerHeight } = useElementSize(useTemplateRef<ComponentPublicInstance>('header'), undefined, {
+   box: 'border-box',
+})
 
 function showNote(found: { lines: string[]; href: string }): void {
    note.value = found
@@ -161,6 +184,7 @@ onBeforeUnmount(() => {
          :file="file"
          :start="start"
          :look="look"
+         :covered="words.isTalking"
          class="absolute inset-0"
          @toc="toc = $event"
          @pages="pages = $event"
@@ -170,6 +194,8 @@ onBeforeUnmount(() => {
          @turn="onTurn"
          @note="showNote"
          @follow="follow"
+         @select="helper.isOn && words.onSelect($event)"
+         @release="words.close()"
          @jump="moves.goToScreen"
          @fail="isBroken = true"
       />
@@ -194,9 +220,12 @@ onBeforeUnmount(() => {
       >
          <ReaderHeader
             v-show="panelsShown"
+            ref="header"
             v-model:look="look"
             v-model:query="query"
             :read="read"
+            :helper="helper"
+            :seen="seen"
             :book="book"
             :toc="toc"
             :chapter="place?.href"
@@ -254,9 +283,11 @@ onBeforeUnmount(() => {
                :screen="screen"
                :passed="passed"
                :jump="moves.goToScreen"
+               :can-ask="helper.isOn && read !== undefined"
                class="pointer-events-auto"
                @toc="tocOpen = true"
                @look="lookOpen = true"
+               @helper="helperOpen = true"
                @listen="moves.settle()"
             />
          </Transition>
@@ -272,6 +303,10 @@ onBeforeUnmount(() => {
       <AppSheet v-model:open="searchOpen" :title="t('reader.search')" class="h-[85dvh]">
          <BookSearch v-if="read" v-model="query" :read="read" @open="find" />
       </AppSheet>
+      <AppSheet v-model:open="helperOpen" :title="t('helper.title')" class="h-[85dvh]">
+         <BookHelper v-if="read" :helper="helper" :read="read" :seen="seen" />
+      </AppSheet>
+      <PickedWindow :helper="helper" :words="words" :taken="headerHeight" />
       <AppSheet v-model:open="noteOpen" :title="t('reader.note')" clear>
          <p v-for="(line, i) in note?.lines" :key="i" class="mb-2 leading-relaxed">{{ line }}</p>
          <AppButton v-if="note" variant="plain" class="-ml-4 text-primary" @click="follow(note.href)">{{

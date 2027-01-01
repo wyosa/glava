@@ -15,6 +15,7 @@ A self-hosted home library for you and your friends – read, listen to and trac
 - 🎧 **Player** – chapters, speed, sleep timer and a history of the places where you stopped
 - 🔄 **Spotify-like sync between devices** – start on the phone and go on at the computer, or control one from the other
 - 🔗 **One place in the book** – stop listening and go on reading from there, and back. Works once AI has found the chapters
+- 💬 **Ask AI while you read** – select a word to have it explained, ask about the book or get a reminder of what happened before this chapter, without spoilers
 - ✨ **Book details with AI** – description, genres, series, year and age rating are filled in from a file or just a title and an author
 - 🔖 **Audiobook chapters with AI** – it listens to the recording, compares it with the EPUB and marks the chapters. You check and publish
 - 📚 **Your shelves** – want to read, reading, finished, dropped, with ratings and progress

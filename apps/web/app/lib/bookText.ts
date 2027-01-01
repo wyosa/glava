@@ -1,9 +1,8 @@
 import type { Book, Target } from 'foliate-js/view.js'
 import type { LetterSpan, TextPlace } from '#shared/links'
 import type { ReadSection, Span } from '~/lib/bookSearch'
-import { toPlain } from '~/lib/bookSearch'
+import { lettersIn, toPlain } from '~/lib/bookSearch'
 
-const lettersIn = (text: string) => text.replaceAll(/\P{L}+/gu, '').length
 const totals = new WeakMap<Document, number>()
 
 function totalOf(doc: Document): number {

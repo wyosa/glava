@@ -24,6 +24,8 @@ export interface Found extends Span {
 export const MOST_FOUND = 200
 const AROUND = 60
 
+export const lettersIn = (text: string) => text.replaceAll(/\P{L}+/gu, '').length
+
 // Some capitals become two letters when they are made small. Such a text stays as it is, or the places would move.
 export function toPlain(text: string): string {
    const small = text.toLowerCase().replaceAll('ё', 'е')

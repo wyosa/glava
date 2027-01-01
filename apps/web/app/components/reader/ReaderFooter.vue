@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BookPages } from '~/lib/bookPages'
 import type { Book } from '~/lib/types'
-import { IconList, IconSettings } from '@tabler/icons-vue'
+import { IconList, IconSettings, IconSparkles } from '@tabler/icons-vue'
 import FullscreenButton from '~/components/reader/FullscreenButton.vue'
 import ListenButton from '~/components/reader/ListenButton.vue'
 import PageCount from '~/components/reader/PageCount.vue'
@@ -12,12 +12,13 @@ import { t } from '~/lib/i18n'
 
 const { pages, screen, passed, jump } = defineProps<{
    book: Book
+   canAsk: boolean
    pages: BookPages
    screen: number
    passed: number
    jump: (screen: number) => Promise<void>
 }>()
-defineEmits<{ toc: []; look: []; listen: [] }>()
+defineEmits<{ toc: []; look: []; helper: []; listen: [] }>()
 
 const dragged = ref<number>()
 const shown = computed(() => dragged.value ?? screen)
@@ -51,7 +52,10 @@ async function commit(to: number): Promise<void> {
       <div class="mt-2 grid grid-cols-[1fr_auto_1fr] items-center md:hidden">
          <AppIconButton :label="t('reader.look')" class="-ml-2" @click="$emit('look')"><IconSettings /></AppIconButton>
          <ListenButton :book="book" class="col-start-2" @listen="$emit('listen')" />
-         <FullscreenButton class="col-start-3 -mr-2 justify-self-end" />
+         <div class="col-start-3 -mr-2 flex justify-self-end">
+            <AppIconButton v-if="canAsk" :label="t('helper.title')" @click="$emit('helper')"><IconSparkles /></AppIconButton>
+            <FullscreenButton />
+         </div>
       </div>
    </footer>
 </template>

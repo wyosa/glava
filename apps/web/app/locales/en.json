@@ -232,6 +232,39 @@
       "pagesLeft": "{n} page left in the chapter | {n} pages left in the chapter",
       "chapterEnd": "End of the chapter"
    },
+   "helper": {
+      "title": "Ask about the book",
+      "askAnything": "A question about the book",
+      "askAbout": "What would you like to know?",
+      "askMore": "Ask more",
+      "send": "Send",
+      "remind": "Remind me what happened",
+      "untilThis": "Up to this chapter: “{chapter}”",
+      "untilHere": "Up to this page",
+      "nothingYet": "Nothing to retell yet, you are at the very beginning",
+      "lengths": {
+         "short": "In brief",
+         "long": "In detail"
+      },
+      "lengthHints": {
+         "short": "The essentials in half a minute",
+         "long": "In order, with details"
+      },
+      "recaps": {
+         "short": "Brief retelling",
+         "long": "Detailed retelling"
+      },
+      "note": "The AI sees only what you have read so far, so it gives nothing away. It can be wrong at times",
+      "about": "About the selection",
+      "actions": "Actions for the selection",
+      "explain": "Explain",
+      "ask": "Ask",
+      "copy": "Copy",
+      "copied": "Copied",
+      "again": "Answer again",
+      "stop": "Stop",
+      "thinking": "Thinking…"
+   },
    "look": {
       "brightness": "Brightness",
       "font": "Font",
@@ -430,7 +463,9 @@
       "epubNeeded": "Upload an EPUB first: its text is used to find the chapters",
       "epubGone": "The book no longer has an EPUB",
       "recordingsReplaced": "The recordings of this book were replaced. Reload the page",
-      "speechUnrecognized": "“{file}” could not be recognized"
+      "speechUnrecognized": "“{file}” could not be recognized",
+      "nothingRead": "There is nothing to retell yet",
+      "tooManyQuestions": "Too many questions in an hour. Please try again a little later"
    },
    "admin": {
       "sections": "Admin sections",

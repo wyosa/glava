@@ -3,6 +3,7 @@ import type { Book, FixedLayout, Paginator, Relocation, Renderer, Target, TocIte
 import type { TextPlace } from '#shared/links'
 import type { BookPages, Place, Spot } from '~/lib/bookPages'
 import type { ReadSection, Span } from '~/lib/bookSearch'
+import type { Picked } from '~/lib/bookSelection'
 import type { Strip } from '~/lib/bookStrip'
 import type { ReaderLook } from '~/lib/readerLook'
 import { promiseTimeout, useDebounceFn, useElementSize, useEventListener } from '@vueuse/core'
@@ -17,6 +18,7 @@ import {
    spotInPages,
    spotInStrip,
 } from '~/lib/bookPages'
+import { boxOf, deselect, isSelected, pickedIn, watchSelection } from '~/lib/bookSelection'
 import { makeStrip } from '~/lib/bookStrip'
 import { isNoteMark, letterAt, lettersOf, noteAt, rangeOf, readSections } from '~/lib/bookText'
 import { keepPlace, keepSide } from '~/lib/bookTurns'
@@ -25,7 +27,13 @@ import { pageLayout, scrolledLayout } from '~/lib/readerLook'
 import { wheelTurns } from '~/lib/wheelTurns'
 
 // start is where the book opens: at a page seen before, at a place the voice has reached, or at the beginning.
-const { file, start, look } = defineProps<{ file: File; start: string | TextPlace | null; look: ReaderLook }>()
+// covered: a window hangs over the text, and the next tap only closes it.
+const { file, start, look, covered } = defineProps<{
+   file: File
+   start: string | TextPlace | null
+   look: ReaderLook
+   covered?: boolean
+}>()
 const emit = defineEmits<{
    toc: [TocItem[]]
    pages: [BookPages]
@@ -36,6 +44,9 @@ const emit = defineEmits<{
    // A link inside the book leads to a note, which is short enough to read here, or to another place.
    note: [{ lines: string[]; href: string }]
    follow: [href: string]
+   // Words are selected, or nothing is any more.
+   select: [Picked | undefined]
+   release: []
    // A key leads to an end of the book.
    jump: [screen: number]
    fail: []
@@ -46,6 +57,8 @@ const EDGE = 0.3
 const TAP_DISTANCE = 10
 const TAP_TIME = 400
 const CLICK_AFTER_TOUCH = 800
+// A second click within this time selects a word.
+const DOUBLE_CLICK = 250
 // A finger that went this far to a side turns a page of pictures; the other pages follow the finger by themselves.
 const SWIPE_DISTANCE = 40
 const MEASURE_AFTER = 250
@@ -85,6 +98,7 @@ let turned: View | undefined
 let waiting: Step | undefined
 async function turn(step: Step): Promise<void> {
    emit('turn')
+   dropSelection()
    const now = view
    if (now === undefined) {
       return
@@ -191,8 +205,32 @@ async function travel(jump: Promise<unknown> | undefined): Promise<void> {
    ])
 }
 
+const docs = () => view?.renderer.getContents().flatMap(({ doc }) => doc ?? []) ?? []
+
+// Every section has a selection of its own, and the browser lets several of them stay.
+function dropSelection(except?: Document): void {
+   for (const doc of docs()) {
+      if (doc !== except) {
+         deselect(doc)
+      }
+   }
+}
+
+function onSelection(doc: Document, range: Range | undefined): void {
+   const section = view?.renderer.getContents().find((shown) => shown.doc === doc)?.index
+   // A page of pictures may have words too, but no place the server would know.
+   const isText = section !== undefined && view?.isFixedLayout === false
+   emit('select', range && isText ? pickedIn(section, range) : undefined)
+}
+
 // A tap at an edge turns the page, a tap in the middle shows or hides the panels.
 function tap(x: number): 'turned' | undefined {
+   // A tap beside the words that are selected, or beside a window, only takes them away.
+   if (covered || docs().some(isSelected)) {
+      dropSelection()
+      emit('release')
+      return undefined
+   }
    const part = x / window.innerWidth
    if (strip !== undefined || (part > EDGE && part < 1 - EDGE)) {
       emit('tap')
@@ -213,6 +251,11 @@ function isForBook(event: KeyboardEvent): boolean {
 
 function onKey(event: KeyboardEvent): void {
    if (!isForBook(event)) {
+      return
+   }
+   if (event.key === 'Escape') {
+      dropSelection()
+      emit('release')
       return
    }
    const spaceStep = event.shiftKey ? back : on
@@ -300,30 +343,64 @@ function onSection(doc: Document): void {
       }
    }
    doc.defaultView?.addEventListener('touchend', onTouchEnd, { capture: true })
+   // The click that takes a selection off does nothing else. By the time of the click the selection is gone already.
+   let isTakingOff = false
+   doc.addEventListener(
+      'pointerdown',
+      () => {
+         isTakingOff = docs().some(isSelected)
+         dropSelection(doc)
+      },
+      { capture: true },
+   )
+   let clicking: ReturnType<typeof setTimeout> | undefined
    doc.addEventListener('click', (event) => {
-      if (!isAfterTouch() && isText(event)) {
-         tap(fromFrame(event.clientX))
+      clearTimeout(clicking)
+      if (isAfterTouch() || isTakingOff || !isText(event)) {
+         return
       }
+      const x = fromFrame(event.clientX)
+      // Over the words it may be the first click of two, and the page must not turn away from under the second.
+      if (event.target === doc.body || event.target === doc.documentElement) {
+         tap(x)
+      } else {
+         clicking = setTimeout(tap, DOUBLE_CLICK, x)
+      }
+   })
+   doc.addEventListener('dblclick', () => {
+      clearTimeout(clicking)
+   })
+   watchSelection(doc, (range) => {
+      onSelection(doc, range)
    })
    doc.addEventListener('keydown', onKey)
    doc.addEventListener('wheel', onWheel, { passive: true })
 }
 
-// The word that was looked for stays marked in its section.
-let marked: Span | undefined
-function mark(span: Span | undefined): void {
-   marked = span
+// The word that was looked for stays marked in its section, and so do the words an answer is about.
+type Mark = 'found' | 'asked'
+const marked = new Map<Mark, Span>()
+function drawMarks(): void {
    for (const { doc, index } of view?.renderer.getContents() ?? []) {
       // Older browsers show the page without the mark.
       const frameWindow = doc?.defaultView
-      if (doc && frameWindow?.CSS.highlights) {
-         frameWindow.CSS.highlights.delete('found')
-         // A page of pictures has no number here.
-         if (span !== undefined && span.section === index) {
-            frameWindow.CSS.highlights.set('found', new frameWindow.Highlight(rangeOf(doc, span)))
-         }
+      if (!doc || !frameWindow?.CSS.highlights) {
+         continue
+      }
+      frameWindow.CSS.highlights.clear()
+      // A page of pictures has no number here.
+      for (const [name, span] of [...marked].filter(([, { section }]) => section === index)) {
+         frameWindow.CSS.highlights.set(name, new frameWindow.Highlight(rangeOf(doc, span)))
       }
    }
+}
+function mark(name: Mark, span: Span | undefined): void {
+   if (span === undefined) {
+      marked.delete(name)
+   } else {
+      marked.set(name, span)
+   }
+   drawMarks()
 }
 
 const placeTarget = (place: TextPlace): Target => ({ index: place.section, anchor: (doc) => letterAt(doc, place) })
@@ -431,7 +508,7 @@ function showStrip(host: HTMLElement, now: View, shown: Book): void {
       onSection: (doc, index) => {
          doc.addEventListener('click', (event) => onStripLink(event, index))
          onSection(doc)
-         mark(marked)
+         drawMarks()
       },
       onScroll: tellSpot,
       onPlace: placeInStrip,
@@ -455,7 +532,7 @@ async function showPages(host: HTMLElement, now: View): Promise<void> {
       const { doc } = (event as CustomEvent<{ doc: Document }>).detail
       giveHeight(doc)
       onSection(doc)
-      mark(marked)
+      drawMarks()
    })
    now.addEventListener('link', (event) => {
       event.preventDefault()
@@ -606,10 +683,25 @@ defineExpose({
    goTo: async (target: string) => travel(view?.goTo(target)),
    goToPlace: async (place: TextPlace) => travel(view?.renderer.goTo(placeTarget(place))),
    goToWord: async (span: Span) => {
-      mark(span)
+      mark('found', span)
       await travel(view?.renderer.goTo({ index: span.section, anchor: (doc) => rangeOf(doc, span) }))
    },
-   unmark: () => mark(undefined),
+   unmark: () => {
+      mark('found', undefined)
+   },
+   markAsked: (span: Span | undefined) => {
+      mark('asked', span)
+   },
+   dropSelection: () => {
+      dropSelection()
+   },
+   // Where the words are on the screen; nothing when they have been turned or scrolled away.
+   boxOf: (span: Span) => {
+      const doc = view?.renderer.getContents().find(({ index }) => index === span.section)?.doc
+      const columns = strip === undefined ? pageLayout(look, sizeNow()).columns : 1
+      const screen = frame.value?.getBoundingClientRect()
+      return doc?.body && screen ? boxOf(rangeOf(doc, span), screen, columns) : undefined
+   },
    // The whole text, for the search. It is read once, when somebody looks for something.
    read: async () => {
       sections ??= book ? readSections(book, chaptersOf(book)) : Promise.resolve([])
@@ -630,6 +722,7 @@ defineExpose({
 
 <template>
    <div
+      data-book
       class="bg-page pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
       :class="!isScrolled && 'pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'"
    >

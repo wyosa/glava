@@ -26,12 +26,14 @@ type RefusalCode =
    | 'nameTaken'
    | 'notAllowed'
    | 'notFound'
+   | 'nothingRead'
    | 'pictureUnfit'
    | 'recordingGone'
    | 'recordingsReplaced'
    | 'signInFirst'
    | 'speechUnrecognized'
    | 'textGone'
+   | 'tooManyQuestions'
 
 // values fill the gaps in the words: a file name, a limit.
 export interface Reason {

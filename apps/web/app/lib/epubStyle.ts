@@ -125,7 +125,7 @@ export function epubStyle(look: ReaderLook): [before: string, after: string] {
       pre {
          white-space: pre-wrap !important;
       }
-      ::highlight(found) {
+      ::highlight(found), ::highlight(asked) {
          background: ${mark};
          color: ${ink};
       }

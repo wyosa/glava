@@ -4,6 +4,7 @@ import { except } from 'hono/combine'
 import { auth, enabledProviders } from './core/auth'
 import { env } from './core/env'
 import { refusal, writeError } from './core/errors'
+import { answers } from './features/answers/routes'
 import { assistant } from './features/assistant/routes'
 import { catalog } from './features/catalog/routes'
 import { editor } from './features/chapters/routes'
@@ -35,6 +36,7 @@ export const app = new Hono()
    .route('/my', library)
    .route('/editor', editor)
    .route('/assistant', assistant)
+   .route('/answers', answers)
    .route('/', files)
    .route('/', catalog)
    .onError(writeError)

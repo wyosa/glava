@@ -32,7 +32,7 @@ How to run, check and deploy the app: `README.md`.
 - A comment says why, not what.
 - Colors, shadows and the page width are tokens in `app/assets/main.css`, not numbers in the markup.
 - The app is light and dark, so no `bg-white` and no `ink` as a background: `page`, `panel` over it, `raised` on a surface, `fill` under white words, `shade` over a picture. `app/lib/theme.ts` repeats `page` and `soft` for the bar of a phone: change both.
-- Everything that pops up at a button is `AppPopover`, `AppMenu` or `AppSelect`: they draw the arrow that points at the button.
+- Everything that pops up at a button is `AppPopover`, `AppMenu` or `AppSelect`: they draw the arrow that points at the button. At a place without a button, as at selected words, it is `AppBubble`.
 - A list that is loading or has failed to load shows `AppLoading` with its retry button, not the words for an empty list.
 - Icons are Tabler. The name of the app is lower-case, `глава` in Russian and `glava` in English: `common.appName`, `AppLogo` and `pwa.ts`.
 - Commits: `type(scope): what is done`, lower-case. The scopes are in `.commitlintrc.yaml`.
@@ -55,7 +55,9 @@ How to run, check and deploy the app: `README.md`.
 - Tell the type of a foreign file by its first bytes, never by letting ffmpeg open it: ffmpeg opens playlists too, and those read files of the server. A recording goes to it only through `storage.withFile` and `soundInput`. Filters must work in ffmpeg 7.1 from Docker and in the current one from Homebrew.
 - Only `server/core/storage.ts` knows where a file lies, on the disk or in S3. Write to `storage.temporary` and hand the file over with `storage.place`, read through `storage.open`, and take `storage.withFile` for a program that needs a path. A path kept for later leads nowhere once the file has moved.
 - An EPUB is foreign code. `server/plugins/content-policy.ts` forbids its scripts; add every new external address there.
-- The answer of a model is a draft: a person checks and saves it.
+- The answer of a model is a draft: a person checks and saves it. Only the answers in the reader go straight to the person.
+- The model that answers in the reader gets the text only as far as the person has read, cut in `server/features/answers/text.ts`: it cannot give away what it has not seen. Never send it a whole book with a request to keep silent.
+- In a request about a book the rules and the text come first and the same every time, the question last: the provider charges almost nothing for a beginning it has seen.
 - Check new thresholds in `server/features/chapters` on a real recording, not only with tests.
 - A year BC is negative in the database. Nothing uses the `bookmarks` table for now, do not drop it.
 
@@ -70,6 +72,7 @@ How to run, check and deploy the app: `README.md`.
 - foliate only cuts a book into pages. A book that is scrolled is one strip of all its sections, `app/lib/bookStrip.ts`: the frames near the screen are open, the others are boxes of the same height. A person never meets the end of a chapter, and nothing above the screen changes its height while the strip moves: an iPhone would stop it.
 - `app/lib/bookPages.ts` counts pages in a second, hidden `foliate-paginator`, and the strip measures its sections in a hidden frame. Give both the same look, size and language as the book on the screen.
 - A frame of a book inherits no styles of the page. Without `text-size-adjust` in `app/lib/epubStyle.ts` an iPhone that lies enlarges its text by itself, over the size the person has chosen.
+- What can be done with selected words of a book is a button in `PickedMenu`, and `Picked` tells where they stand, for the server and for the page. A click on words waits for a second one before it turns the page: a double click selects.
 - In a book listen to `touchend`: the iPhone sends no `click` on plain text.
 - A request a book needs to open offline goes both into `pwa.ts` and `app/lib/caches.ts`. The service worker never reloads the page by itself.
 - `shared/crop.ts` draws both the preview and the finished file with one matrix. `PublicPage` repeats the proportions of `shapes` in its classes: change both.
