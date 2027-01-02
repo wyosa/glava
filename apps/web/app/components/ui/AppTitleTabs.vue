@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="Value extends string">
+import AppSwipe from '~/components/ui/AppSwipe.vue'
 import AppTitleRow from '~/components/ui/AppTitleRow.vue'
 import AppTitleWord from '~/components/ui/AppTitleWord.vue'
 
@@ -21,8 +22,10 @@ const value = defineModel<Value>({ required: true })
             </TabsTrigger>
          </AppTitleRow>
       </TabsList>
-      <TabsContent v-for="tab in tabs" :key="tab.value" :value="tab.value" class="outline-none"
-         ><slot :name="tab.value"
-      /></TabsContent>
+      <AppSwipe :values="tabs.map((tab) => tab.value)" :open="value" @turn="value = $event">
+         <TabsContent v-for="tab in tabs" :key="tab.value" :value="tab.value" class="outline-none"
+            ><slot :name="tab.value"
+         /></TabsContent>
+      </AppSwipe>
    </TabsRoot>
 </template>

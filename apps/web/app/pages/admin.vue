@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSwipe from '~/components/ui/AppSwipe.vue'
 import AppTitleRow from '~/components/ui/AppTitleRow.vue'
 import AppTitleWord from '~/components/ui/AppTitleWord.vue'
 import { useAuthors, useBookList } from '~/composables/useBooks'
@@ -26,6 +27,9 @@ const sections = computed(() => [
         ]
       : []),
 ])
+const names = computed(() => sections.value.map((section) => section.route))
+// A swipe must not take the person away from the form of a book or an author with everything typed there.
+const open = computed(() => names.value.find((name) => name === route.name))
 useHead({ title: () => sections.value.find(({ path }) => route.path.startsWith(path))?.label ?? t('nav.admin') })
 </script>
 
@@ -43,6 +47,8 @@ useHead({ title: () => sections.value.find(({ path }) => route.path.startsWith(p
             </NuxtLink>
          </AppTitleRow>
       </nav>
-      <NuxtPage />
+      <AppSwipe :values="names" :open="open" @turn="navigateTo({ name: $event })">
+         <NuxtPage />
+      </AppSwipe>
    </div>
 </template>
